@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.1.4</small>
+    <small class="ver">v2.2.0</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -447,11 +447,11 @@ async function labList(box, pt, tipo) {
     ${ro ? '' : `<button class="btn primary sm" data-add>+ ${tipo === 'gas' ? 'Gas' : 'Laboratorio'}</button>`}
     <label class="chk"><input type="checkbox" data-all ${showAll ? '' : 'checked'}> Solo últimos 3 días</label></div>
     ${tipo === 'lab' ? '<p class="muted small">Los gases se registran y visualizan en la pestaña Respiratorio. No se marcan valores como normales/patológicos.</p>' : ''}
-    ${items.length ? `${used.length ? `<div class="table-wrap"><table class="tbl lab"><thead><tr><th>Parámetro</th>${items.map(l => `<th class="lab-col" data-id="${l.id}" title="Editar">${fmtDT(l.dt)}${tipo === 'gas' ? `<small>${h(l.muestra || '')}</small>` : ''}</th>`).join('')}</tr></thead>
+    ${items.length ? `${labTrendsHTML(pt, items, fields, box)}${used.length ? `<div class="table-wrap"><table class="tbl lab"><thead><tr><th>Parámetro</th>${items.map(l => `<th class="lab-col" data-id="${l.id}" title="Editar">${fmtDT(l.dt)}${tipo === 'gas' ? `<small>${h(l.muestra || '')}</small>` : ''}</th>`).join('')}</tr></thead>
       <tbody>${used.map(f => `<tr><td>${h(f[1])} <small>${h(f[2])}</small></td>${items.map(l => `<td>${has(l.v[f[0]]) ? h(l.v[f[0]]) : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
       <div class="lab-cards">${items.map(l => { const vals = fields.filter(f => has(l.v[f[0]])).map(f => `<span class="lab-v"><b>${h(f[1])}</b> ${h(l.v[f[0]])}${f[2] ? ' <small>' + h(f[2]) + '</small>' : ''}</span>`).join('');
         return `<div class="lab-card" data-id="${l.id}"><div class="lab-card-h"><b>${fmtDT(l.dt)}</b>${tipo === 'gas' && l.muestra ? ' · ' + h(l.muestra) : ''}<span class="edit-hint">${ro ? 'ver' : 'editar ›'}</span></div>
-          ${vals ? `<div class="lab-vals">${vals}</div>` : ''}${l.otros ? `<div class="lab-txt">${h(l.otros)}</div>` : ''}</div>`; }).join('')}</div>
+          ${vals ? `<div class="lab-vals">${vals}</div>` : ''}${l.otros ? `<div class="lab-txt">${h(l.otros)}</div>` : ''}${l.orig ? `<details class="lab-orig" onclick="event.stopPropagation()"><summary>Texto original del pase</summary>${h(l.orig)}</details>` : ''}</div>`; }).join('')}</div>
       <p class="muted small">Tocá un laboratorio para ${ro ? 'verlo' : 'editarlo o eliminarlo'}.</p>` : '<p class="empty-msg">Sin registros en el período.</p>'}`;
   $('[data-all]', box).onchange = (e) => { box.dataset.recent = e.target.checked ? '1' : ''; labList(box, pt, tipo); };
   const edit = (l) => {
@@ -462,7 +462,9 @@ async function labList(box, pt, tipo) {
       ${groups.map(g => `<h4 class="sec">${h(g.g)}</h4><div class="grid g4">${g.f.map(([k, lab, u]) => fieldHTML({ k: 'v_' + k, l: lab, u, t: 'num' }, obj.v[k], ro)).join('')}</div>`).join('')}
       <div class="grid">${fieldHTML({ k: 'otros', l: tipo === 'gas' ? 'Observaciones (FiO2 al momento, etc.)' : 'Otros estudios / observaciones', t: 'area', w: 3 }, obj.otros, ro)}</div>
       ${l && !ro ? '<button type="button" class="btn danger sm" data-dellab>Eliminar este registro</button>' : ''}`;
-    const m = openModal((l ? 'Editar ' : 'Nuevo ') + (tipo === 'gas' ? 'gas' : 'laboratorio'), html, {
+    const pasteHTML = ro ? '' : `<div class="paste-box"><label>Pegar el labo como texto (como en el pase) y desglosar automáticamente<textarea id="labPaste" rows="2" placeholder="Ej.: GB 15.400 (75/12/12/1/0) Hto 42,4 Hb 15 Iono 133/4,8/110 PCR 0,02"></textarea></label>
+      <button type="button" class="btn sm" id="labParseBtn">Desglosar en los campos</button><span class="muted small" id="labParseMsg"></span></div>`;
+    const m = openModal((l ? 'Editar ' : 'Nuevo ') + (tipo === 'gas' ? 'gas' : 'laboratorio'), (tipo === 'lab' ? pasteHTML : '') + html, {
       wide: true, onSave: async (mm) => {
         const defs = [{ k: 'dt', l: 'Fecha y hora', t: 'dt', req: true }, ...(tipo === 'gas' ? [{ k: 'muestra', l: 'Tipo de muestra', req: true }] : []), { k: 'otros', l: 'Otros' }, ...fields.map(([k, lab]) => ({ k: 'v_' + k, l: lab, t: 'num' }))];
         const data = readForm(mm, defs);
@@ -472,12 +474,20 @@ async function labList(box, pt, tipo) {
         await DB.put('labs', obj); toast('Guardado'); labList(box, pt, tipo);
       }
     });
+    const pb = $('#labParseBtn', m);
+    if (pb) pb.onclick = () => {
+      const r = LabParse.parse($('#labPaste', m).value);
+      let n = 0; Object.entries(r.v).forEach(([k, val]) => { const el = $(`[name="v_${k}"]`, m); if (el) { el.value = val; el.closest('.fld').classList.remove('is-empty'); el.classList.add('parsed'); n++; } });
+      if (r.resto) { const o = $('[name="otros"]', m); o.value = (o.value ? o.value + ' ' : '') + r.resto; }
+      $('#labParseMsg', m).textContent = n ? ` ${n} valores cargados (resaltados): verificalos antes de guardar.${r.resto ? ' Lo no reconocido quedó en "Otros".' : ''}` : ' No se reconocieron valores.';
+    };
     const dl = $('[data-dellab]', m);
     if (dl) dl.onclick = async () => { if (!await confirmBox('¿Eliminar este registro? Quedará en la auditoría.')) return; await DB.del('labs', l.id); m.remove(); toast('Eliminado'); labList(box, pt, tipo); };
   };
   const add = $('[data-add]', box); if (add) add.onclick = () => edit(null);
   $$('.lab-col', box).forEach(th => th.onclick = () => edit(all.find(x => x.id === th.dataset.id)));
   $$('.lab-card', box).forEach(c => c.onclick = () => edit(all.find(x => x.id === c.dataset.id)));
+  $$('[data-trend]', box).forEach(b => b.onclick = () => { const set = new Set((box.dataset.trends || '').split(',').filter(Boolean)); const k = b.dataset.trend; set.has(k) ? set.delete(k) : set.add(k); box.dataset.trends = [...set].join(',') || '-'; labList(box, pt, tipo); });
 }
 async function tabLab(pt, T) { T.innerHTML = '<div class="card" id="labs"></div>'; await labList($('#labs'), pt, 'lab'); }
 
@@ -804,4 +814,21 @@ function weightProgressHTML(pt, ctx) {
     <p class="muted small">Crecimiento ponderal = (peso − peso anterior) / peso promedio (kg) / días entre ambos pesos. Valores calculados con los pesos cargados.</p>
     <div class="charts">${svgChart({ xs: wx.map(p => p.ddv), ys: wx.map(p => p.peso), title: 'Peso (g)', unit: 'g', refY: num(pt.pesoNac), refLabel: 'PN', trendLabel: 'g/día' })}
     ${svgChart({ xs: g.map(p => p.ddv), ys: g.map(p => r1(p.gkd)), title: 'Crecimiento ponderal (g/kg/día)', unit: 'g/kg/día', bars: true, trendLabel: 'g/kg/día por día' })}</div>`;
+}
+
+
+/* ================= TENDENCIAS DE LABORATORIO ================= */
+const TREND_DEFAULT = ['hb', 'hto', 'plaq', 'gb', 'pcr', 'na', 'k', 'bt', 'ph', 'pco2', 'hco3', 'eb'];
+function labTrendsHTML(pt, items, fields, box) {
+  const ser = {};
+  items.forEach(l => fields.forEach(([k]) => { const n = num(l.v[k]); if (n !== null) (ser[k] = ser[k] || []).push({ x: pt.fnac ? diffDays(pt.fnac, l.dt) : diffDays(items[items.length - 1].dt, l.dt), y: n, dt: l.dt }); }));
+  const avail = fields.filter(([k]) => (ser[k] || []).length >= 2);
+  if (!avail.length) return '';
+  let sel = (box.dataset.trends || '').split(',').filter(Boolean);
+  if (!box.dataset.trends) sel = avail.map(f => f[0]).filter(k => TREND_DEFAULT.includes(k)).slice(0, 4);
+  if (sel[0] === '-') sel = [];
+  return `<div class="trends"><h4>Tendencias</h4><p class="muted small">Elegí los valores a graficar (eje: días de vida).</p>
+    <div class="trend-chips">${avail.map(([k, l]) => `<button type="button" class="chip ${sel.includes(k) ? 'on' : ''}" data-trend="${k}">${h(l)}</button>`).join('')}</div>
+    <div class="charts">${sel.filter(k => ser[k]).map(k => { const f = fields.find(x => x[0] === k), pts = ser[k].slice().sort((a, b) => a.dt.localeCompare(b.dt));
+      return svgChart({ xs: pts.map(p => p.x), ys: pts.map(p => p.y), title: `${f[1]}${f[2] ? ' (' + f[2] + ')' : ''}`, unit: f[2], trendLabel: `${f[2] || ''} por día` }); }).join('')}</div></div>`;
 }

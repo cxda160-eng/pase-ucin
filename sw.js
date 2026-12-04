@@ -1,7 +1,7 @@
 /* Pase UCIN — service worker: guarda la app (no los datos clínicos) para usarla sin conexión */
-const VERSION = 'pase-ucin-v2.1.4';
+const VERSION = 'pase-ucin-v2.2.0';
 const APP = ['./', './index.html', './manifest.webmanifest', './css/styles.css',
-  './js/db.js', './js/calc.js', './js/pase.js', './js/ui.js', './js/schemas.js', './js/app.js', './js/sync.js', './js/cloud.js', './js/modules.js', './js/pwa.js',
+  './js/db.js', './js/calc.js', './js/pase.js', './js/ui.js', './js/schemas.js', './js/labparse.js', './js/app.js', './js/sync.js', './js/cloud.js', './js/modules.js', './js/pwa.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 const CDN = ['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js',

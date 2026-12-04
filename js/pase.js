@@ -206,9 +206,9 @@ function buildPaseRow(ctx, pt) {
   if (!labs.length) push(7, L('Sin laboratorios en los últimos 3 días', { m: true }));
   labs.forEach(l => {
     const v = l.v, parts = [];
-    if (has(v.gb)) parts.push(`GB ${v.gb}` + (['cay', 'neut', 'linf', 'mono', 'eos'].some(k => has(v[k])) ? ` (${['cay', 'neut', 'linf', 'mono', 'eos'].map(k => has(v[k]) ? v[k] : '-').join('/')})` : ''));
+    if (has(v.gb)) parts.push(`GB ${v.gb}` + (['neut', 'linf', 'mono', 'eos', 'baso'].some(k => has(v[k])) ? ` (${has(v.cay) ? 'c' + v.cay + ' ' : ''}${['neut', 'linf', 'mono', 'eos', 'baso'].map(k => has(v[k]) ? v[k] : '-').join('/')})` : ''));
     if (has(v.na) || has(v.k) || has(v.cl)) parts.push(`${v.na ?? '-'}/${v.k ?? '-'}/${v.cl ?? '-'}`);
-    LAB_FIELDS.filter(x => !['gb', 'cay', 'neut', 'linf', 'mono', 'eos', 'baso', 'na', 'k', 'cl'].includes(x[0]) && has(v[x[0]])).forEach(x => parts.push(`${x[1]} ${v[x[0]]}`));
+    LAB_FIELDS.filter(x => !(has(v.gb) ? ['gb', 'cay', 'neut', 'linf', 'mono', 'eos', 'baso'] : []).concat(['na', 'k', 'cl']).includes(x[0]) && has(v[x[0]])).forEach(x => parts.push(`${x[1]} ${v[x[0]]}`));
     push(7, L(fmtDT(l.dt), { b: true }));
     if (parts.length) push(7, L(parts.join(' · ')));
     if (l.otros) push(7, L(l.otros));

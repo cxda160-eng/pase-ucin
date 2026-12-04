@@ -270,3 +270,12 @@ td.editable { cursor: pointer; } td.editable:hover { background: #eef6fd !import
   nav.tabs a { text-align: center; border: 1px solid var(--line); border-radius: 8px; padding: .5rem .3rem; font-size: .8rem; background: #fff; white-space: normal; line-height: 1.15; display: flex; align-items: center; justify-content: center; min-height: 40px; }
   nav.tabs a.active { border-color: var(--navy); }
 }
+
+.trends { margin: .4rem 0 .8rem; } .trend-chips { display: flex; flex-wrap: wrap; gap: .3rem; margin: .3rem 0 .5rem; }
+.chip { border: 1px solid var(--line); background: #fff; border-radius: 99px; padding: .3rem .7rem; font-size: .8rem; cursor: pointer; color: var(--navy); }
+.chip.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+.tbl.lab td:first-child, .tbl.lab th:first-child { position: sticky; left: 0; z-index: 1; background: #fff; } .tbl.lab th:first-child { background: var(--navy); }
+.lab-orig { font-size: .76rem; color: var(--muted); margin-top: .3rem; } .lab-orig summary { cursor: pointer; }
+.paste-box { background: var(--sky-l); border-radius: 8px; padding: .6rem; margin-bottom: .8rem; } .paste-box label { display: flex; flex-direction: column; gap: .3rem; font-weight: 600; font-size: .85rem; color: var(--navy); }
+.paste-box textarea { font: inherit; padding: .4rem; border: 1px solid #c9d6e6; border-radius: 6px; } .paste-box .btn { margin-top: .4rem; }
+input.parsed { background: #fff8d6 !important; border-color: #f0c000 !important; }
