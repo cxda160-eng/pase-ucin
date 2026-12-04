@@ -67,7 +67,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v1.3.1</small>
+    <small class="ver">v1.3.2</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -376,10 +376,17 @@ async function renderIdent(pt, T) {
 async function tabBalance(pt, T, ctx) {
   const d = await getDaily(pt.id, App.ref);
   const prev = prevWeighed(ctx, pt.id, App.ref);
-  T.innerHTML = `<div class="card">${dayBar(pt, 'Datos')}<div class="form-actions edit-only" style="margin:0 0 .8rem"><button type="button" class="btn primary" onclick="openBalanceCalc('${pt.id}')">⚖ Calcular balance (ingresos y egresos)</button></div><form id="bf">
+  const wc = weightCourse(ctx, pt, App.ref);
+  T.innerHTML = `<div class="card">${dayBar(pt, 'Datos')}<div class="form-actions edit-only" style="margin:0 0 .8rem"><button type="button" class="btn primary" onclick="openBalanceCalc('${pt.id}')">⚖ Calcular balance (ingresos y egresos)</button></div>
+    <form id="pnf" class="pn-box"><div class="grid">${fieldHTML({ k: 'pesoNac', l: 'Peso de nacimiento (PN)', t: 'num', u: 'g' }, pt.pesoNac, !Auth.can('edit'))}<div class="fld edit-only"><label>&nbsp;</label><button class="btn">Guardar PN</button></div></div></form>
+    <h4 class="sec">Evolución respecto del peso de nacimiento</h4>
+    <div class="calcs">${calcHTML('Diferencia con el PN', Calc.vsPN(pt, d), 'PN, fecha de nacimiento y peso del día')}${calcHTML('Velocidad desde el nacimiento', Calc.velPN(pt, d), 'PN y peso del día')}
+      ${wc && wc.nadir ? calcHTML('Descenso máximo (nadir)', wc.nadir) : ''}${wc && wc.recup ? calcHTML('Recuperación del PN', wc.recup) : ''}</div>
+    <h4 class="sec">Peso y balance del día</h4><form id="bf">
     <div class="calcs">${calcHTML('Variación de peso', Calc.pesoVar(d, prev), prev ? '' : 'no hay peso previo cargado')}${calcHTML('Balance', Calc.balance(d), 'ingresos y egresos')}${calcHTML('Balance por kg', Calc.balanceKg(d), 'balance y peso')}
       ${calcHTML('Relación E/I', Calc.relEI(d), 'ingresos y egresos')}${calcHTML('RD (ritmo diurético)', Calc.diuresis(d), 'diuresis, horas y peso')}${calcHTML('Incremento ponderal', Calc.incPond(d, weekAgoWeighed(ctx, pt.id, App.ref)), 'peso de hoy y de ≥2 días antes')}${calcHTML('Ingreso hídrico real', Calc.ingresoKg(d), 'ingresos y peso')}</div>
     ${formHTML(F_BALANCE, d)}<div class="form-actions edit-only"><button class="btn primary">Guardar día</button></div></form></div>`;
+  $('#pnf').onsubmit = async (e) => { e.preventDefault(); try { const v = readForm($('#pnf'), [{ k: 'pesoNac', l: 'Peso de nacimiento', t: 'num' }]); const cur = await DB.get('patients', pt.id); cur.pesoNac = v.pesoNac; await DB.put('patients', cur); toast('PN guardado'); route(); } catch (err) { toast(err.message, 'err'); } };
   $('#bf').onsubmit = async (e) => { e.preventDefault(); try { await saveDaily(pt.id, App.ref, readForm(T, F_BALANCE)); toast('Guardado'); route(); } catch (err) { toast(err.message, 'err'); } };
 }
 
@@ -704,6 +711,7 @@ async function openBalanceCalc(pid) {
       <div class="fld"><label>Peso <span class="unit">g</span></label><input data-b="peso" inputmode="decimal" value="${h(d.pesoCalculo ?? d.peso ?? '')}" ${ro ? 'disabled' : ''}><small class="help">${has(d.pesoCalculo) ? 'peso de cálculo del día' : has(d.peso) ? 'peso del día' : 'sin peso cargado hoy'}</small></div>
       <div class="fld"><label>Horas del registro <span class="unit">h</span></label><input data-b="horas" inputmode="decimal" value="${h((d.balCalc && d.balCalc.horas) ?? '')}" placeholder="24" ${ro ? 'disabled' : ''}>
         <div class="quick">${[6, 12, 24].map(x => `<button type="button" class="btn sm" data-h="${x}">${x} h</button>`).join('')}</div></div>
+      <div class="fld"><label>Peso de nacimiento <span class="unit">g</span></label><input value="${h(pt.pesoNac ?? '')}" disabled><small class="help" id="pnInfo"></small></div>
       <div class="fld"><label>Catarsis <span class="unit">n°</span></label><input data-b="catarsis" inputmode="numeric" value="${h(d.catarsis ?? '')}" ${ro ? 'disabled' : ''}></div>
     </div>
     <div class="cols2 bal-cols"><div class="card"><h4>Ingresos (ml en el período)</h4><div class="grid g2">${BAL_IN.map(([k, l]) => fld(k, l)).join('')}</div>
@@ -728,6 +736,8 @@ async function openBalanceCalc(pid) {
     return o;
   };
   const update = () => {
+    const pw = num($('[data-b="peso"]', m).value), vp = Calc.vsPN(pt, { peso: pw, date: App.ref });
+    $('#pnInfo', m).textContent = vp ? vp.txt : '';
     let r = null;
     try { const v = read(m); r = balanceCalc(v.it, v.peso, v.horas); } catch (e) { $('#balRes', m).innerHTML = `<p class="err">${h(e.message)}</p>`; return; }
     $('#balRes', m).innerHTML = r ? `<div class="calcs">

@@ -84,6 +84,20 @@ function SD(label) { return L(`${label}s/d`, { m: true }); }
 
 const PASE_COLS = ['Paciente', 'Antecedentes y diagnósticos', 'EG, peso y balance', 'Vías', 'Aportes', 'Respiratorio', 'Tratamiento', 'Laboratorio (3 días, sin gases)', 'Cultivos, estudios y labo nutricional', 'Pendientes próximos', 'Pendientes alejados'];
 
+function weightCourse(ctx, pt, ref) { // nadir y recuperación del PN
+  const pn = num(pt.pesoNac); if (pn === null || !pt.fnac) return null;
+  const ws = list(ctx, 'dailies', pt.id).filter(d => has(d.peso) && d.date <= ref).sort((a, b) => a.date.localeCompare(b.date));
+  if (!ws.length) return null;
+  const nad = ws.reduce((m, d) => num(d.peso) < num(m.peso) ? d : m, ws[0]);
+  const nadPc = (num(nad.peso) - pn) / pn * 100;
+  const rec = nadPc < 0 ? ws.find(d => d.date > nad.date && num(d.peso) >= pn) : null;
+  return {
+    nadir: nadPc < 0 ? { txt: `Nadir ${nad.peso} g (${signed(nadPc)} %) día ${diffDays(pt.fnac, nad.date)}`, f: `menor peso cargado: ${nad.peso} g el ${fmtD(nad.date)} = ${signed(nadPc)} % del PN ${pn} g` } : null,
+    recup: rec ? { txt: `Recuperó PN día ${diffDays(pt.fnac, rec.date)}`, f: `primer peso cargado ≥ PN (${pn} g) después del nadir: ${rec.peso} g el ${fmtD(rec.date)}` }
+      : (nadPc >= 0 ? { txt: 'Supera el PN (sin registro del descenso)', f: `todos los pesos cargados son ≥ PN (${pn} g): no hay datos para saber cuándo lo recuperó` } : null)
+  };
+}
+
 function weekAgoWeighed(ctx, pid, date) {
   const ws = list(ctx, 'dailies', pid).filter(d => d.date < date && has(d.peso)).sort((a, b) => b.date.localeCompare(a.date));
   return ws.find(d => diffDays(d.date, date) >= 7) || ws.filter(d => diffDays(d.date, date) >= 2).pop() || null;
@@ -125,6 +139,8 @@ function buildPaseRow(ctx, pt) {
   if (d) {
     const so = sMark(d), pv = Calc.pesoVar(d, prevWeighed(ctx, pt.id, d.date));
     push(2, has(d.peso) ? L(`P: ${d.peso} gr${pv ? ' (' + signed(pv.v, 0) + ')' : ''}`, Object.assign(pv ? { c: true, f: pv.f } : {}, so)) : SD('P: '),
+      C('', Calc.vsPN(pt, d)), (num(d.peso) >= num(pt.pesoNac)) ? C('Desde PN: ', Calc.velPN(pt, d)) : null,
+      ...(() => { const wc = weightCourse(ctx, pt, ref); return wc ? [wc.nadir && L(wc.nadir.txt, { c: true, f: wc.nadir.f }), wc.recup && L(wc.recup.txt, { c: true, f: wc.recup.f })] : []; })(),
       C('Inc. pond. ', Calc.incPond(d, weekAgoWeighed(ctx, pt.id, d.date))),
       has(d.ingresos) ? L(`I: ${d.ingresos}`, Object.assign(d.balCalc ? { c: true, f: d.balCalc.formula } : {}, so)) : SD('I: '), has(d.egresos) ? L(`E: ${d.egresos}`, Object.assign(d.balCalc ? { c: true, f: d.balCalc.formula } : {}, so)) : SD('E: '),
       C('E/I: ', Calc.relEI(d)), C('BH ', Calc.balance(d)), has(d.rd) ? L(`RD: ${d.rd}`, Object.assign(d.balCalc ? { c: true, f: d.balCalc.formula } : {}, so)) : C('RD: ', Calc.diuresis(d)), C('Ingreso ', Calc.ingresoKg(d)), V('', d.balanceObs),

@@ -160,6 +160,19 @@ const Calc = {
     const avg = (a + b) / 2 / 1000, v = (a - b) / avg / days;
     return { v, txt: `${signed(v)} g/kg/día (${days} d)`, f: `(${a} − ${b} g) / peso promedio ${r2(avg)} kg / ${days} días (desde ${fmtD(older.date)}) = ${signed(v)} g/kg/día` };
   },
+  vsPN(pt, d) { // diferencia con el peso de nacimiento
+    const pn = num(pt && pt.pesoNac), w = num(d && d.peso);
+    if (pn === null || w === null || !pt.fnac) return null;
+    const g = w - pn, pc = g / pn * 100, dol = diffDays(pt.fnac, d.date);
+    return { v: pc, g, txt: `${signed(g, 0)} g (${signed(pc)} %) vs PN`, f: `peso ${w} g − PN ${pn} g = ${signed(g, 0)} g; ${signed(g, 0)} / ${pn} × 100 = ${signed(pc)} % (día ${dol} de vida)` };
+  },
+  velPN(pt, d) { // velocidad de cambio de peso desde el nacimiento
+    const pn = num(pt && pt.pesoNac), w = num(d && d.peso);
+    if (pn === null || w === null || !pt.fnac) return null;
+    const days = diffDays(pt.fnac, d.date); if (!days) return null;
+    const avg = (w + pn) / 2 / 1000, gd = (w - pn) / days, gkd = (w - pn) / avg / days;
+    return { v: gkd, txt: `${signed(gkd)} g/kg/día · ${signed(gd, 0)} g/día`, f: `(${w} − ${pn} g) / ${days} días = ${signed(gd)} g/día; / peso promedio ${r2(avg)} kg = ${signed(gkd)} g/kg/día (desde el nacimiento)` };
+  },
   volTotal(n) {
     const e = num(n && n.volEnteral), pa = num(n && n.volParenteral), o = num(n && n.volOtros);
     if (e === null || pa === null) return null;

@@ -228,3 +228,4 @@ td.editable { cursor: pointer; } td.editable:hover { background: #eef6fd !import
 @media print { .open-ficha { display: none; } }
 .modal-body { flex: 1 1 auto; min-height: 0; }
 @media (max-width: 640px) { .modal, .modal.wide { height: 100vh; height: 100dvh; } .modal-bg { place-items: stretch; } }
+.pn-box { background: #f7fafd; border: 1px solid var(--line); border-radius: 8px; padding: .5rem .7rem .1rem; margin-bottom: .4rem; }
