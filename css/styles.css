@@ -244,3 +244,12 @@ td.editable { cursor: pointer; } td.editable:hover { background: #eef6fd !import
 .login-links { text-align: center; font-size: .85rem; margin: .4rem 0 .8rem; } .login.lock { position: fixed; inset: 0; z-index: 300; }
 .login-card .notice { margin-top: .6rem; } .login-card p { font-size: .9rem; }
 .brand.big div { display: block !important; }
+
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: .8rem; margin: .6rem 0 1rem; }
+.chart { margin: 0; background: #fbfdff; border: 1px solid var(--line); border-radius: 9px; padding: .4rem; } .chart svg { width: 100%; height: auto; display: block; }
+.chart figcaption { font-size: .76rem; color: var(--muted); padding: 0 .3rem .2rem; } .chart-empty { font-size: .82rem; color: var(--muted); font-style: italic; padding: .6rem; border: 1px dashed var(--line); border-radius: 8px; }
+.ch-title { font: 600 13px system-ui; fill: var(--navy); } .ch-ax { font: 10px system-ui; fill: #6b7d93; } .ch-grid { stroke: #e3eaf3; }
+.ch-line { fill: none; stroke: var(--navy2); stroke-width: 2; } .ch-dot { fill: var(--navy2); } .ch-ref { stroke: #b26a00; stroke-dasharray: 4 3; }
+.ch-trend { stroke: var(--sky); stroke-width: 2; stroke-dasharray: 6 4; } .ch-bar { fill: #7cc0ea; } .ch-bar.neg { fill: #f0a6a6; }
+.leg-trend { display: inline-block; width: 18px; border-top: 2px dashed var(--sky); vertical-align: middle; margin-right: .2rem; }
+.wtbl td, .wtbl th { text-align: center; } @media print { .charts { break-inside: avoid; } }

@@ -113,7 +113,7 @@ const Calc = {
     const a = num(d && d.peso), b = num(prev && prev.peso);
     if (a === null || b === null) return null;
     const g = a - b, pc = g / b * 100;
-    return { v: g, txt: `${signed(g, 0)} g (${signed(pc)} %)`, f: `${a} g − ${b} g (${fmtD(prev.date)}) = ${signed(g, 0)} g; ${signed(g, 0)} / ${b} × 100 = ${signed(pc)} %` };
+    return { v: g, txt: `${signed(g, 0)} g`, f: `peso de hoy ${a} g − peso anterior ${b} g (${fmtD(prev.date)}) = ${signed(g, 0)} g` };
   },
   balance(d) {
     const i = num(d && d.ingresos), e = num(d && d.egresos);

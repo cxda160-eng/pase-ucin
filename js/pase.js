@@ -137,11 +137,11 @@ function buildPaseRow(ctx, pt) {
   const eg = Calc.egCorr(pt, ref), ed = Calc.edad(pt, ref);
   if (ed || eg) push(2, L(`${ed ? ed.v : '?'}/${eg ? eg.txt.replace(' sem', '').replace('+', '.') : '?'}`, { c: true, f: [ed && ed.f, eg && eg.f].filter(Boolean).join(' | '), b: true }));
   if (d) {
-    const so = sMark(d), pv = Calc.pesoVar(d, prevWeighed(ctx, pt.id, d.date));
-    push(2, has(d.peso) ? L(`P: ${d.peso} gr${pv ? ' (' + signed(pv.v, 0) + ')' : ''}`, Object.assign(pv ? { c: true, f: pv.f } : {}, so)) : SD('P: '),
-      C('', Calc.vsPN(pt, d)), (num(d.peso) >= num(pt.pesoNac)) ? C('Desde PN: ', Calc.velPN(pt, d)) : null,
-      ...(() => { const wc = weightCourse(ctx, pt, ref); return wc ? [wc.nadir && L(wc.nadir.txt, { c: true, f: wc.nadir.f }), wc.recup && L(wc.recup.txt, { c: true, f: wc.recup.f })] : []; })(),
-      C('Inc. pond. ', Calc.incPond(d, weekAgoWeighed(ctx, pt.id, d.date))),
+    const so = sMark(d), pv = Calc.pesoVar(d, prevWeighed(ctx, pt.id, d.date)), vp = Calc.vsPN(pt, d);
+    push(2, has(pt.pesoNac) ? L(`PN: ${pt.pesoNac} g`) : SD('PN: '),
+      has(d.peso) ? L(`P: ${d.peso} g`, so) : SD('P: '),
+      pv ? L(`Var. día ant.: ${signed(pv.v, 0)} g`, { c: true, f: pv.f }) : null,
+      vp ? L(`${vp.v < 0 ? 'Descenso' : 'Variación'} vs PN: ${signed(vp.v)} %`, { c: true, f: vp.f }) : null,
       has(d.ingresos) ? L(`I: ${d.ingresos}`, Object.assign(d.balCalc ? { c: true, f: d.balCalc.formula } : {}, so)) : SD('I: '), has(d.egresos) ? L(`E: ${d.egresos}`, Object.assign(d.balCalc ? { c: true, f: d.balCalc.formula } : {}, so)) : SD('E: '),
       C('E/I: ', Calc.relEI(d)), C('BH ', Calc.balance(d)), has(d.rd) ? L(`RD: ${d.rd}`, Object.assign(d.balCalc ? { c: true, f: d.balCalc.formula } : {}, so)) : C('RD: ', Calc.diuresis(d)), C('Ingreso ', Calc.ingresoKg(d)), V('', d.balanceObs),
       has(d.catarsis) ? L(`Cx ${d.catarsis}`, so) : null);

@@ -26,7 +26,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.0.0</small>
+    <small class="ver">v2.1.0</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -341,6 +341,7 @@ async function tabBalance(pt, T, ctx) {
     <h4 class="sec">Evolución respecto del peso de nacimiento</h4>
     <div class="calcs">${calcHTML('Diferencia con el PN', Calc.vsPN(pt, d), 'PN, fecha de nacimiento y peso del día')}${calcHTML('Velocidad desde el nacimiento', Calc.velPN(pt, d), 'PN y peso del día')}
       ${wc && wc.nadir ? calcHTML('Descenso máximo (nadir)', wc.nadir) : ''}${wc && wc.recup ? calcHTML('Recuperación del PN', wc.recup) : ''}</div>
+    <h4 class="sec">Progresión de peso y crecimiento ponderal</h4>${weightProgressHTML(pt, ctx)}
     <h4 class="sec">Peso y balance del día</h4><form id="bf">
     <div class="calcs">${calcHTML('Variación de peso', Calc.pesoVar(d, prev), prev ? '' : 'no hay peso previo cargado')}${calcHTML('Balance', Calc.balance(d), 'ingresos y egresos')}${calcHTML('Balance por kg', Calc.balanceKg(d), 'balance y peso')}
       ${calcHTML('Relación E/I', Calc.relEI(d), 'ingresos y egresos')}${calcHTML('RD (ritmo diurético)', Calc.diuresis(d), 'diuresis, horas y peso')}${calcHTML('Incremento ponderal', Calc.incPond(d, weekAgoWeighed(ctx, pt.id, App.ref)), 'peso de hoy y de ≥2 días antes')}${calcHTML('Ingreso hídrico real', Calc.ingresoKg(d), 'ingresos y peso')}</div>
@@ -727,4 +728,67 @@ function alertGroupsHTML(alerts) {
   return `<div class="al-groups">${groups.map(g => `<a class="al-group al-${g.top}" href="#/paciente/${g.pid}/resumen">
       <div class="al-head"><b>Cama ${h(g.cama)} · ${h(g.nombre)}</b><span class="count">${g.items.length}</span></div>
       <ul>${g.items.map(a => `<li class="al-${a.nivel}"><span class="al-tipo">${h(a.tipo)}</span> ${h(a.txt)}</li>`).join('')}</ul></a>`).join('')}</div>`;
+}
+
+
+/* ================= PROGRESIÓN DE PESO: tabla + curvas de tendencia ================= */
+function weightSeries(pt, ctx) {
+  const pts = [];
+  if (has(pt.pesoNac) && pt.fnac) pts.push({ date: pt.fnac.slice(0, 10), peso: num(pt.pesoNac), pn: true });
+  list(ctx, 'dailies', pt.id).filter(d => has(d.peso) && d.date <= App.ref && (!pt.fnac || d.date >= pt.fnac.slice(0, 10)))
+    .sort((a, b) => a.date.localeCompare(b.date)).forEach(d => { if (!pts.length || pts[pts.length - 1].date !== d.date || !pts[pts.length - 1].pn) pts.push({ date: d.date, peso: num(d.peso) }); else pts[pts.length - 1] = { date: d.date, peso: num(d.peso) }; });
+  const pn = num(pt.pesoNac);
+  pts.forEach((p, i) => {
+    p.ddv = pt.fnac ? diffDays(pt.fnac, p.date) : null;
+    const prev = pts[i - 1];
+    if (prev) {
+      const days = diffDays(prev.date, p.date) || 1;
+      p.dif = p.peso - prev.peso; p.gap = days;
+      p.gkd = (p.peso - prev.peso) / ((p.peso + prev.peso) / 2 / 1000) / days;
+      p.fG = `(${p.peso} − ${prev.peso}) / ${r2((p.peso + prev.peso) / 2000)} kg / ${days} d`;
+    }
+    if (pn) p.pcPN = (p.peso - pn) / pn * 100;
+  });
+  return pts;
+}
+function linReg(xs, ys) {
+  const n = xs.length; if (n < 2) return null;
+  const mx = xs.reduce((a, b) => a + b, 0) / n, my = ys.reduce((a, b) => a + b, 0) / n;
+  let sxy = 0, sxx = 0; for (let i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; }
+  if (!sxx) return null; const m = sxy / sxx; return { m, b: my - m * mx };
+}
+function svgChart({ xs, ys, title, unit, refY, refLabel, bars, trendLabel }) {
+  const W = 640, H = 230, L = 52, R = 14, T = 30, B = 34;
+  if (xs.length < 2) return `<div class="chart-empty">${h(title)}: hacen falta al menos 2 pesos cargados para graficar.</div>`;
+  const x0 = Math.min(...xs), x1 = Math.max(...xs);
+  let y0 = Math.min(...ys, refY ?? Infinity, bars ? 0 : Infinity), y1 = Math.max(...ys, refY ?? -Infinity, bars ? 0 : -Infinity);
+  const pad = (y1 - y0) * 0.12 || Math.abs(y1) * 0.1 || 1; y0 -= pad; y1 += pad;
+  const X = x => L + (x - x0) / ((x1 - x0) || 1) * (W - L - R), Y = y => T + (1 - (y - y0) / (y1 - y0)) * (H - T - B);
+  const ticks = 4, yt = [...Array(ticks + 1)].map((_, i) => y0 + (y1 - y0) * i / ticks);
+  const reg = linReg(xs, ys);
+  const xStep = Math.max(1, Math.ceil((x1 - x0) / 8));
+  let xt = []; for (let x = x0; x <= x1; x += xStep) xt.push(x);
+  return `<figure class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${h(title)}">
+    <text x="${L}" y="16" class="ch-title">${h(title)}</text>
+    ${yt.map(y => `<line x1="${L}" x2="${W - R}" y1="${Y(y)}" y2="${Y(y)}" class="ch-grid"/><text x="${L - 6}" y="${Y(y) + 4}" class="ch-ax" text-anchor="end">${Math.abs(y1 - y0) < 20 ? r1(y) : Math.round(y)}</text>`).join('')}
+    ${xt.map(x => `<text x="${X(x)}" y="${H - 14}" class="ch-ax" text-anchor="middle">${x}</text>`).join('')}
+    <text x="${(L + W - R) / 2}" y="${H - 1}" class="ch-ax" text-anchor="middle">días de vida</text>
+    ${refY !== undefined && refY !== null ? `<line x1="${L}" x2="${W - R}" y1="${Y(refY)}" y2="${Y(refY)}" class="ch-ref"/><text x="${W - R}" y="${Y(refY) - 4}" class="ch-ax" text-anchor="end">${h(refLabel)}</text>` : ''}
+    ${bars ? xs.map((x, i) => `<rect x="${X(x) - 5}" width="10" y="${Math.min(Y(ys[i]), Y(0))}" height="${Math.abs(Y(ys[i]) - Y(0))}" class="${ys[i] < 0 ? 'ch-bar neg' : 'ch-bar'}"><title>DDV ${x}: ${r1(ys[i])} ${unit}</title></rect>`).join('')
+      : `<polyline points="${xs.map((x, i) => `${X(x)},${Y(ys[i])}`).join(' ')}" class="ch-line"/>${xs.map((x, i) => `<circle cx="${X(x)}" cy="${Y(ys[i])}" r="3.5" class="ch-dot"><title>DDV ${x}: ${ys[i]} ${unit}</title></circle>`).join('')}`}
+    ${reg ? `<line x1="${X(x0)}" y1="${Y(reg.m * x0 + reg.b)}" x2="${X(x1)}" y2="${Y(reg.m * x1 + reg.b)}" class="ch-trend"/>` : ''}
+  </svg><figcaption>${reg ? `<span class="leg-trend"></span> Tendencia ƒ (regresión lineal): ${signed(reg.m, 1)} ${h(trendLabel)}` : ''}</figcaption></figure>`;
+}
+function weightProgressHTML(pt, ctx) {
+  const s = weightSeries(pt, ctx);
+  if (!s.length) return '<p class="empty-msg">Sin pesos cargados.</p>';
+  const wx = s.filter(p => p.ddv !== null);
+  const g = wx.filter(p => p.gkd !== undefined);
+  return `<div class="table-wrap"><table class="tbl wtbl"><thead><tr><th>Fecha</th><th>DDV</th><th>Peso (g)</th><th>Var. vs día ant. (g) ƒ</th><th>% vs PN ƒ</th><th>Crecimiento ponderal (g/kg/día) ƒ</th></tr></thead><tbody>
+    ${s.slice().reverse().map(p => `<tr><td>${fmtD(p.date, true)}${p.pn ? ' <span class="badge muted">PN</span>' : ''}</td><td>${p.ddv ?? ''}</td><td><b>${p.peso}</b></td>
+      <td class="calcv">${p.dif !== undefined ? signed(p.dif, 0) + (p.gap > 1 ? ` <small>(en ${p.gap} d)</small>` : '') : ''}</td><td class="calcv">${p.pcPN !== undefined && !p.pn ? signed(p.pcPN) + ' %' : ''}</td>
+      <td class="calcv" title="${h(p.fG || '')}">${p.gkd !== undefined ? signed(p.gkd) : ''}</td></tr>`).join('')}</tbody></table></div>
+    <p class="muted small">Crecimiento ponderal = (peso − peso anterior) / peso promedio (kg) / días entre ambos pesos. Valores calculados con los pesos cargados.</p>
+    <div class="charts">${svgChart({ xs: wx.map(p => p.ddv), ys: wx.map(p => p.peso), title: 'Peso (g)', unit: 'g', refY: num(pt.pesoNac), refLabel: 'PN', trendLabel: 'g/día' })}
+    ${svgChart({ xs: g.map(p => p.ddv), ys: g.map(p => r1(p.gkd)), title: 'Crecimiento ponderal (g/kg/día)', unit: 'g/kg/día', bars: true, trendLabel: 'g/kg/día por día' })}</div>`;
 }
