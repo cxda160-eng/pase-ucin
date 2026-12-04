@@ -128,6 +128,24 @@ const Calc = {
     const v = b.v / w.v;
     return { v, txt: `${signed(v)} ml/kg`, f: `${signed(b.v)} ml / ${r2(w.v)} kg (${w.src}) = ${signed(v)} ml/kg` };
   },
+  /* Ingresos / egresos: se cargan como volumen total en ml (24 h). Registros viejos en ml/kg/día se respetan. */
+  _vol(d, k) {
+    const x = num(d && d[k]); if (x === null) return null;
+    const w = Calc.pesoCalc(d), perKg = d.balanceUnidad === 'ml/kg/día';
+    return { ml: perKg ? (w ? x * w.v : null) : x, kgd: perKg ? x : (w ? x / w.v : null), perKg, raw: x, w };
+  },
+  volKg(d, k) {
+    const o = Calc._vol(d, k); if (!o || o.kgd === null) return null;
+    const lbl = k === 'ingresos' ? 'Ingresos' : 'Egresos';
+    return { v: o.kgd, txt: `${Math.round(o.kgd)} ml/kg/día`, f: o.perKg ? `${lbl} cargados directamente en ml/kg/día (registro anterior): ${o.raw}` : `${lbl} ${o.raw} ml / ${r2(o.w.v)} kg (${o.w.src}) = ${r1(o.kgd)} ml/kg/día (registro de 24 h)` };
+  },
+  ingKg(d) { return Calc.volKg(d, 'ingresos'); },
+  egrKg(d) { return Calc.volKg(d, 'egresos'); },
+  rd(d) {
+    const o = Calc._vol(d, 'egresos'); if (!o || o.kgd === null) return null;
+    const v = o.kgd / 24;
+    return { v, txt: `${r1(v)} ml/kg/h`, f: o.perKg ? `RD = egresos ${o.raw} ml/kg/día / 24 h = ${r2(v)} ml/kg/h` : `RD = egresos ${o.raw} ml / ${r2(o.w.v)} kg / 24 h = ${r2(v)} ml/kg/h` };
+  },
   relEI(d) {
     const i = num(d && d.ingresos), e = num(d && d.egresos);
     if (i === null || e === null || i === 0) return null;

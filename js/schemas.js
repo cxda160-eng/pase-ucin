@@ -35,15 +35,8 @@ const F_EGRESO = [
 ];
 
 const F_BALANCE = [
-  { sec: 'Antropometría' },
-  { k: 'peso', l: 'Peso del día', t: 'num', u: 'g' }, { k: 'pesoCalculo', l: 'Peso de cálculo (opcional)', t: 'num', u: 'g', help: 'Si se carga, se usa para los cálculos por kg' },
-  { k: 'longitud', l: 'Longitud', t: 'num', u: 'cm' }, { k: 'pc', l: 'Perímetro cefálico', t: 'num', u: 'cm' },
-  { sec: 'Balance (registro de 24 h)' },
-  { k: 'balanceUnidad', l: 'Unidad de ingresos/egresos', t: 'sel', o: ['ml', 'ml/kg/día'] }, { k: 'ingresos', l: 'Ingresos (I)', t: 'num' }, { k: 'egresos', l: 'Egresos (E)', t: 'num' },
-  { k: 'rd', l: 'RD cargado (opcional)', t: 'num', u: 'ml/kg/h', help: 'Si se carga se muestra este; si no, se calcula con diuresis' }, { k: 'balanceObs', l: 'Observaciones del balance', w: 2 },
-  { k: 'diuresisMl', l: 'Diuresis', t: 'num', u: 'ml' }, { k: 'diuresisHoras', l: 'Horas de registro de diuresis', t: 'num', u: 'h', ph: 'ej. 24' }, { k: 'catarsis', l: 'Catarsis', t: 'num', u: 'n° en 24 h' },
-  { sec: 'Antropometría con percentilos (cuando se mide)' },
-  { k: 'pesoPc', l: 'Peso: percentilo / Z', ph: 'pc63 / Z −0.4' }, { k: 'longPc', l: 'Talla: percentilo / Z', ph: 'Z −1.8' }, { k: 'pcPc', l: 'PC: percentilo / Z', ph: 'Z −2.6' }
+  { k: 'peso', l: 'Peso del día', t: 'num', u: 'g' },
+  { k: 'ingresos', l: 'Ingresos totales', t: 'num', u: 'ml (24 h)' }, { k: 'egresos', l: 'Egresos totales', t: 'num', u: 'ml (24 h)' }
 ];
 
 const F_NUT = [
