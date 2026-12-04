@@ -82,7 +82,12 @@ function C(label, calc, suffix = '') { return calc ? L(`${label}${calc.txt}${suf
 function V(label, val, unit = '') { return has(val) ? L(`${label}${val}${unit ? ' ' + unit : ''}`) : null; }
 function SD(label) { return L(`${label}s/d`, { m: true }); }
 
-const PASE_COLS = ['Paciente y diagnósticos', 'EG, peso y balance', 'Vías y accesos', 'Aportes nutricionales', 'Respiratorio', 'Tratamiento', 'Laboratorio (3 días)', 'Cultivos y estudios', 'Pendientes próximos', 'Pendientes alejados'];
+const PASE_COLS = ['Paciente', 'Antecedentes y diagnósticos', 'EG, peso y balance', 'Vías', 'Aportes', 'Respiratorio', 'Tratamiento', 'Laboratorio (3 días, sin gases)', 'Cultivos, estudios y labo nutricional', 'Pendientes próximos', 'Pendientes alejados'];
+
+function weekAgoWeighed(ctx, pid, date) {
+  const ws = list(ctx, 'dailies', pid).filter(d => d.date < date && has(d.peso)).sort((a, b) => b.date.localeCompare(a.date));
+  return ws.find(d => diffDays(d.date, date) >= 7) || ws.filter(d => diffDays(d.date, date) >= 2).pop() || null;
+}
 
 function buildPaseRow(ctx, pt) {
   const ref = ctx.ref, cols = PASE_COLS.map(() => []);
@@ -91,111 +96,144 @@ function buildPaseRow(ctx, pt) {
   const sMark = (dd) => (dd && dd.date !== ref) ? { s: dd.date } : {};
 
   /* 1. Paciente */
-  push(0, L(`Cama ${pt.cama || '?'} · ${ptName(pt)}`, { b: true }),
-    V('HC ', pt.hc), pt.fnac ? L(`FN ${fmtD(pt.fnac, true)}${pt.hnac ? ' ' + pt.hnac : ''}`) : SD('FN '),
-    pt.fechaIngreso ? L(`Ingreso ${fmtD(pt.fechaIngreso)}`) : null, C('Internación: ', Calc.dayN(pt.fechaIngreso, ref)),
-    V('Complejidad: ', pt.complejidad), V('Dx: ', pt.dxPrincipales), V('Dx sec.: ', pt.dxSecundarios), V('Scores: ', pt.scores),
-    (pt.grupoRN || pt.grupoMat) ? L(`GyF RN ${pt.grupoRN || 's/d'} · Mat ${pt.grupoMat || 's/d'}`) : null,
-    V('Ant. perinatales: ', pt.antPerinatales), V('Ant. maternos: ', pt.antMaternos));
+  push(0, L(`${pt.cama || '?'}. ${ptName(pt)}`, { b: true }), V('', pt.gemelar),
+    V('HC ', pt.hc), V('HIS ', pt.his), V('DNI ', pt.dni),
+    pt.fnac ? L(`FN ${fmtD(pt.fnac)}${pt.hnac ? ' ' + pt.hnac : ''}`) : SD('FN '),
+    (has(pt.egNacSem) || has(pt.pesoNac)) ? L(`${has(pt.egNacSem) ? pt.egNacSem + (num(pt.egNacDias) ? '.' + pt.egNacDias : '') : 's/d'}/${pt.pesoNac ?? 's/d'} g`) : null,
+    (pt.grupoRN || pt.grupoMat || pt.pcd) ? L(`GyF ${pt.grupoRN || 's/d'}/${pt.grupoMat || 's/d'}${pt.pcd ? ' PCD ' + pt.pcd.slice(0, 3).toLowerCase() : ''}`) : null,
+    pt.madreNombre ? L(`${pt.madreNombre}${has(pt.madreEdad) ? ' (' + pt.madreEdad + ' años)' : ''}`, { b: true }) : null,
+    V('DNI mat ', pt.madreDni), V('Dom: ', pt.madreDomicilio), V('Tel: ', pt.madreTel), V('OS: ', pt.madreOS),
+    V('Serologías: ', pt.serologias), V('SGB: ', pt.sgb));
 
-  /* 2. EG, peso, balance */
-  push(1, (has(pt.egNacSem) ? L(`EG nac ${pt.egNacSem}+${pt.egNacDias || 0}`) : SD('EG nac ')),
-    has(pt.pesoNac) ? L(`PN ${pt.pesoNac} g`) : SD('PN '),
-    C('EG corr ', Calc.egCorr(pt, ref)), C('Edad ', Calc.edad(pt, ref)));
+  /* 2. Antecedentes y diagnósticos */
+  const dxLines = (t) => String(t || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
+  push(1, (pt.formulaObst || pt.antPerinatales) ? L('ANTECEDENTES', { b: true }) : null, V('', pt.formulaObst), V('', pt.antPerinatales),
+    V('Apgar ', pt.apgar), V('', pt.reanimacion), V('Ant. mat.: ', pt.antMaternos));
+  if (pt.dxPrincipales || pt.dxSecundarios) push(1, L('DX', { b: true }));
+  dxLines(pt.dxPrincipales).forEach(x => push(1, L(x.startsWith('-') ? x : '-' + x)));
+  dxLines(pt.dxSecundarios).forEach(x => push(1, L(x.startsWith('-') ? x : '-' + x)));
+  push(1, V('', pt.scores), V('Ballard: ', pt.ballard), C('Internación: ', Calc.dayN(pt.fechaIngreso, ref)));
+  const scr = [['HBV', pt.hvb], ['BCG', pt.bcg], ['PPN', pt.ppn1 ? fmtD(pt.ppn1) + (pt.ppn1Nro ? ' ' + pt.ppn1Nro : '') : (pt.ppn1Nro || '')], ['2ª PPN', pt.ppn2 ? fmtD(pt.ppn2) + (pt.ppn2Nro ? ' ' + pt.ppn2Nro : '') : (pt.ppn2Nro || '')], ['OEA', pt.oea], ['RCP', pt.rcp], ['DNI', pt.dniTramite]];
+  push(1, L('SCREENING', { b: true }));
+  scr.filter(([, v]) => has(v)).forEach(([k, v]) => push(1, L(`${k}: ${/^\d{4}-\d\d-\d\d$/.test(v) ? fmtD(v) : v}`)));
+  const falta = scr.filter(([, v]) => !has(v)).map(([k]) => k);
+  if (falta.length) push(1, L('Sin registrar: ' + falta.join(', '), { m: true }));
+
+  /* 3. EG, peso, balance */
+  const eg = Calc.egCorr(pt, ref), ed = Calc.edad(pt, ref);
+  if (ed || eg) push(2, L(`${ed ? ed.v : '?'}/${eg ? eg.txt.replace(' sem', '').replace('+', '.') : '?'}`, { c: true, f: [ed && ed.f, eg && eg.f].filter(Boolean).join(' | '), b: true }));
   if (d) {
-    const so = sMark(d);
-    push(1, has(d.peso) ? L(`Peso ${d.peso} g`, so) : SD('Peso '),
-      C('Var. ', Calc.pesoVar(d, prevWeighed(ctx, pt.id, d.date))), V('Peso cálc. ', d.pesoCalculo, 'g'),
-      (has(d.longitud) || has(d.pc)) ? L(`Long ${d.longitud || 's/d'} cm · PC ${d.pc || 's/d'} cm`, so) : null,
-      (has(d.ingresos) || has(d.egresos)) ? L(`I ${d.ingresos ?? 's/d'} / E ${d.egresos ?? 's/d'} ml`, so) : SD('Balance '),
-      C('BH ', Calc.balance(d)), C('BH ', Calc.balanceKg(d)), C('I/E ', Calc.relIE(d)),
-      C('Diuresis ', Calc.diuresis(d)), C('Ingreso ', Calc.ingresoKg(d)));
-  } else push(1, SD('Peso del día '));
+    const so = sMark(d), pv = Calc.pesoVar(d, prevWeighed(ctx, pt.id, d.date));
+    push(2, has(d.peso) ? L(`P: ${d.peso} gr${pv ? ' (' + signed(pv.v, 0) + ')' : ''}`, Object.assign(pv ? { c: true, f: pv.f } : {}, so)) : SD('P: '),
+      C('Inc. pond. ', Calc.incPond(d, weekAgoWeighed(ctx, pt.id, d.date))),
+      has(d.ingresos) ? L(`I: ${d.ingresos}`, so) : SD('I: '), has(d.egresos) ? L(`E: ${d.egresos}`, so) : SD('E: '),
+      C('E/I: ', Calc.relEI(d)), C('BH ', Calc.balance(d)), C('RD: ', Calc.diuresis(d)), C('Ingreso ', Calc.ingresoKg(d)),
+      has(d.catarsis) ? L(`Cx ${d.catarsis}`, so) : null);
+    if (has(d.longitud) || has(d.pc) || d.pesoPc) push(2, L('Antropometría', { b: true }), d.pesoPc ? L(`P ${d.peso ?? ''} (${d.pesoPc})`) : null,
+      has(d.longitud) ? L(`T ${d.longitud}${d.longPc ? ' ' + d.longPc : ''}`) : null, has(d.pc) ? L(`PC ${d.pc}${d.pcPc ? ' ' + d.pcPc : ''}`) : null);
+  } else push(2, SD('Peso del día '));
 
-  /* 3. Vías */
+  /* 4. Vías */
   const acc = activeAccesses(ctx, pt.id);
-  if (!acc.length) push(2, L('Sin accesos/dispositivos activos cargados', { m: true }));
+  if (!acc.length) push(3, L('Sin accesos/dispositivos activos cargados', { m: true }));
   acc.forEach(a => {
     const dn = Calc.dayN(a.fechaColocacion, ref);
-    push(2, L(`${a.tipo}${a.ubicacion ? ' (' + a.ubicacion + ')' : ''}${a.estado && a.estado !== 'Funcionante' ? ' · ' + a.estado : ''}`, { b: a.categoria !== 'Dispositivo' }));
-    if (dn) push(2, L(`  ${dn.txt} · coloc. ${fmtD(a.fechaColocacion)}`, { c: true, f: dn.f }));
-    if (a.fechaRetiro) push(2, L(`  retiro previsto ${fmtD(a.fechaRetiro)}`));
+    push(3, L(`${a.tipo}${a.ubicacion ? ' ' + a.ubicacion : ''}${a.estado && a.estado !== 'Funcionante' ? ' · ' + a.estado : ''}${dn ? ' D' + dn.v : ''}`, dn ? { c: true, f: dn.f } : {}));
+    if (a.fechaRetiro) push(3, L(`  retiro previsto ${fmtD(a.fechaRetiro)}`));
   });
 
-  /* 4. Aportes */
+  /* 5. Aportes */
   const n = d && d.nut;
-  if (n && Object.values(n).some(has)) {
-    const so = sMark(d);
-    push(3, (n.tipoAlim && n.tipoAlim.length) ? L(n.tipoAlim.join(' + '), Object.assign({ b: true }, so)) : null,
-      C('Vol total ', Calc.volTotal(n)),
+  if (n && Object.values(n).some(x => has(x) && !(Array.isArray(x) && !x.length))) {
+    const so = sMark(d), ek = Calc.enteralKg(n, d);
+    const toma = [n.modoEnteral, n.leche, has(n.volToma) ? `${n.volToma}x${n.nTomas ?? '?'}` : ''].filter(Boolean).join(' ');
+    push(4, (n.tipoAlim && n.tipoAlim.length) ? L(n.tipoAlim.join(' + '), Object.assign({ b: true }, so)) : null,
+      toma ? L(toma, so) : null, ek ? L(`(${ek.txt})`, { c: true, f: ek.f }) : null, V('', n.suplementos),
+      V('', n.planParenteral), C('LT: ', Calc.volTotal(n)),
       (has(n.volEnteral) || has(n.volParenteral)) ? L(`Ent ${n.volEnteral ?? 's/d'} · Par ${n.volParenteral ?? 's/d'} ml/kg/d`, so) : null,
       V('Dextrosa ', n.dextrosa, '%'), C('GIR ', Calc.gir(n)), V('Glucosa ', n.glucosa, 'g/kg/d'),
-      V('Kcal ', n.kcal, 'kcal/kg/d'), V('Prot ', n.prot, 'g/kg/d'), V('Líp ', n.lip, 'g/kg/d'),
-      [['Na', n.na, 'mEq'], ['K', n.k, 'mEq'], ['Ca', n.ca, 'mg'], ['P', n.p, 'mg']].some(x => has(x[1]))
-        ? L([['Na', n.na, 'mEq'], ['K', n.k, 'mEq'], ['Ca', n.ca, 'mg'], ['P', n.p, 'mg']].filter(x => has(x[1])).map(x => `${x[0]} ${x[1]} ${x[2]}`).join(' · ') + '/kg/d') : null,
+      V('Kcal: ', n.kcal), V('Prot: ', n.prot), V('Líp: ', n.lip), V('Na: ', n.na), V('K: ', n.k), V('Ca: ', n.ca), V('P: ', n.p),
       V('Otros: ', n.otrosElectrolitos), V('Fortif.: ', n.fortificacion), V('Tolerancia: ', n.tolerancia),
       V('Deposiciones: ', n.deposiciones), V('Residuo: ', n.residuo), V('Objetivo: ', n.objetivo));
-  } else push(3, SD('Aportes '));
+  } else push(4, SD('Aportes '));
 
-  /* 5. Respiratorio */
+  /* 6. Respiratorio (con EAB) */
   const rd = latestRespDaily(ctx, pt.id, ref);
   if (rd) {
     const r = rd.resp, so = sMark(rd);
-    const params = (RESP_PARAMS[r.soporte] || []).filter(x => has(r[x[0]])).map(x => `${x[1]} ${r[x[0]]}${x[2] ? ' ' + x[2] : ''}`);
-    push(4, L(r.soporte, Object.assign({ b: true }, so)), params.length ? L(params.join(' · ')) : null,
+    const params = (RESP_PARAMS[r.soporte] || []).filter(x => has(r[x[0]])).map(x => `${x[1].replace(/ \(.*\)/, '')} ${r[x[0]]}${x[2] && x[2] !== 'cmH2O' ? x[2] === '%' ? '%' : ' ' + x[2] : ''}`);
+    push(5, L(r.soporte, Object.assign({ b: true }, so)), params.length ? L(params.join(' · ')) : null,
       V('Sat obj ', r.satObj, '%'), r.ultMod ? L(`Últ. modif. ${fmtD(r.ultMod)}`) : null);
-    push(4, V('Eventos ABD: ', r.eventos), V('Extubación: ', r.extubacion), V('Evolución: ', r.evolucion), V('Plan: ', r.plan));
-  } else push(4, SD('Soporte '));
+    push(5, V('Eventos ABD: ', r.eventos), V('Extubación: ', r.extubacion), V('Evolución: ', r.evolucion), V('Plan: ', r.plan));
+  } else push(5, SD('Soporte '));
   const gases = list(ctx, 'labs', pt.id).filter(g => g.tipo === 'gas' && last3Days(ref).includes(g.dt.slice(0, 10)))
     .sort((a, b) => b.dt.localeCompare(a.dt)).slice(0, 3);
-  gases.forEach(g => push(4, L(`Gas ${(g.muestra || '').slice(0, 3).toLowerCase()}. ${fmtDT(g.dt)}: ` + GAS_FIELDS.filter(x => has(g.v[x[0]])).map(x => `${x[1]} ${g.v[x[0]]}`).join(' / '))));
+  gases.forEach(g => push(5, L(`${fmtDT(g.dt)} EAB (${(g.muestra || '?').charAt(0).toLowerCase()})`, { b: true }),
+    L(GAS_FIELDS.filter(x => x[0] !== 'lact').map(x => has(g.v[x[0]]) ? g.v[x[0]] + (x[0] === 'sat' ? '%' : '') : '-').join('/') + (has(g.v.lact) ? ` lac ${g.v.lact}` : ''))));
 
-  /* 6. Tratamiento */
+  /* 7. Tratamiento */
   const meds = activeMeds(ctx, pt.id, ref);
-  if (!meds.length) push(5, L('Sin tratamientos activos cargados', { m: true }));
+  if (!meds.length) push(6, L('Sin tratamientos activos cargados', { m: true }));
   meds.forEach(m => {
     const dn = Calc.dayN(m.inicio, ref), fin = Calc.medFin(m), dur = num(m.duracion);
-    const base = `${m.nombre} ${m.dosis ?? ''} ${m.unidad === 'Otra' ? (m.unidadOtra || '') : (m.unidad || '')} ${m.intervalo ? 'c/' + m.intervalo : ''} ${m.via || ''}`.replace(/\s+/g, ' ').trim();
-    push(5, L(base));
-    if (dn) push(5, L(`  ${dn.txt}${dur ? '/' + dur : ''}${fin ? ' · fin ' + fin.txt : ''}`, { c: true, f: dn.f + (fin && !fin.loaded ? ' | ' + fin.f : '') }));
-    if (m.obs) push(5, L('  ' + m.obs));
+    const base = `${m.nombre} ${has(m.dosis) ? '(' + m.dosis + ')' : ''} ${m.intervalo ? 'c/' + m.intervalo : ''} ${m.via && m.via !== 'EV' ? m.via : ''}`.replace(/\s+/g, ' ').trim();
+    push(6, L(base + (dn ? ` D${dn.v}${dur ? '/' + dur : ''}` : ''), dn ? { c: true, f: dn.f + (fin && !fin.loaded ? ' | ' + fin.f : '') + (m.unidad ? ` | unidad: ${m.unidad === 'Otra' ? m.unidadOtra || '' : m.unidad}` : '') } : {}));
+    if (m.obs) push(6, L('  ' + m.obs));
   });
+  const susp = list(ctx, 'meds', pt.id).filter(m => m.estado !== 'Activo' && (m.fechaSuspension || m.fin) && diffDays(m.fechaSuspension || m.fin, ref) >= 0 && diffDays(m.fechaSuspension || m.fin, ref) <= 3);
+  if (susp.length) { push(6, L('Suspendidos', { b: true })); susp.forEach(m => push(6, L(`${m.nombre} // ${fmtD(m.fechaSuspension || m.fin)}`))); }
 
-  /* 7. Laboratorio (sin gases) */
+  /* 8. Laboratorio (sin gases) */
   const labs = list(ctx, 'labs', pt.id).filter(l => l.tipo === 'lab' && last3Days(ref).includes(l.dt.slice(0, 10))).sort((a, b) => b.dt.localeCompare(a.dt));
-  if (!labs.length) push(6, L('Sin laboratorios en los últimos 3 días', { m: true }));
+  if (!labs.length) push(7, L('Sin laboratorios en los últimos 3 días', { m: true }));
   labs.forEach(l => {
-    push(6, L(fmtDT(l.dt), { b: true }));
-    const vals = LAB_FIELDS.filter(x => has(l.v[x[0]])).map(x => `${x[1]} ${l.v[x[0]]}`);
-    if (vals.length) push(6, L(vals.join(' · ')));
-    if (l.otros) push(6, L(l.otros));
+    const v = l.v, parts = [];
+    if (has(v.gb)) parts.push(`GB ${v.gb}` + (['cay', 'neut', 'linf', 'mono', 'eos'].some(k => has(v[k])) ? ` (${['cay', 'neut', 'linf', 'mono', 'eos'].map(k => has(v[k]) ? v[k] : '-').join('/')})` : ''));
+    if (has(v.na) || has(v.k) || has(v.cl)) parts.push(`${v.na ?? '-'}/${v.k ?? '-'}/${v.cl ?? '-'}`);
+    LAB_FIELDS.filter(x => !['gb', 'cay', 'neut', 'linf', 'mono', 'eos', 'baso', 'na', 'k', 'cl'].includes(x[0]) && has(v[x[0]])).forEach(x => parts.push(`${x[1]} ${v[x[0]]}`));
+    push(7, L(fmtDT(l.dt), { b: true }));
+    if (parts.length) push(7, L(parts.join(' · ')));
+    if (l.otros) push(7, L(l.otros));
   });
 
-  /* 8. Cultivos y estudios */
+  /* 9. Cultivos, estudios y último labo nutricional */
   const win = num(Settings.get().cultureWindowDays) || 10;
-  const cults = list(ctx, 'cultures', pt.id).filter(c => c.estado === 'Pendiente' || (c.fecha && diffDays(c.fecha, ref) <= win))
+  const cults = list(ctx, 'cultures', pt.id).filter(c => c.estado === 'Pendiente' || c.estado === 'Positivo' || /^Materno/.test(c.tipo) || (c.fecha && diffDays(c.fecha, ref) <= win))
     .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
-  cults.forEach(c => push(7, L(`${c.tipo} ${fmtD(c.fecha)}: ${c.estado}${c.microorganismo ? ' — ' + c.microorganismo : ''}${c.antibiograma ? ' (ATB: ' + c.antibiograma + ')' : ''}`, { b: c.estado === 'Positivo' })));
-  const lastStudy = {};
-  list(ctx, 'studies', pt.id).filter(s => !s.fecha || s.fecha <= ref).forEach(s => { const k = s.tipo === 'Otro' ? 'Otro:' + s.otroTipo : s.tipo; if (!lastStudy[k] || (s.fecha || '') > (lastStudy[k].fecha || '')) lastStudy[k] = s; });
-  Object.values(lastStudy).forEach(s => push(7, L(`${s.tipo === 'Otro' ? (s.otroTipo || 'Estudio') : s.tipo} ${fmtD(s.fecha)}: ${s.resultado || 'sin resultado cargado'}${s.imagen ? ' [img]' : ''}`)));
-  if (!cults.length && !Object.keys(lastStudy).length) push(7, L('Sin cultivos/estudios cargados', { m: true }));
+  if (cults.length) push(8, L('Cultivos', { b: true }));
+  cults.forEach(c => push(8, L(`${c.tipo.replace('Hemocultivo', 'HMC')}${c.material ? ' ' + c.material : ''} (${fmtD(c.fecha)}): ${c.estado === 'Pendiente' ? 'en curso' : c.estado.toLowerCase()}${c.microorganismo ? ' — ' + c.microorganismo : ''}${c.antibiograma ? ' (' + c.antibiograma + ')' : ''}`, { b: c.estado === 'Positivo' })));
+  const byType = {};
+  list(ctx, 'studies', pt.id).filter(s => !s.fecha || s.fecha <= ref).forEach(s => { const k = s.tipo === 'Otro' ? (s.otroTipo || 'Otro') : s.tipo; (byType[k] = byType[k] || []).push(s); });
+  Object.entries(byType).forEach(([k, arr]) => {
+    arr.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+    push(8, L(k, { b: true }));
+    arr.slice(0, 2).forEach(s => push(8, L(`${fmtD(s.fecha)}: ${s.resultado || 'sin resultado cargado'}${s.imagen ? ' [img]' : ''}`)));
+  });
+  const nl = list(ctx, 'labs', pt.id).filter(l => l.tipo === 'lab' && l.dt.slice(0, 10) <= ref && NUT_LAB.some(k => has(l.v[k]))).sort((a, b) => b.dt.localeCompare(a.dt))[0];
+  if (nl) push(8, L(`Labo nutricional ${fmtD(nl.dt)}`, { b: true }), L(NUT_LAB.filter(k => has(nl.v[k])).map(k => `${LAB_FIELDS.find(x => x[0] === k)[1]} ${nl.v[k]}`).join(' · ')));
+  if (!cults.length && !Object.keys(byType).length && !nl) push(8, L('Sin cultivos/estudios cargados', { m: true }));
 
-  /* 9-10. Pendientes */
+  /* 10-11. Pendientes + notas destacadas */
   const pend = list(ctx, 'pendings', pt.id).filter(x => x.estado === 'Pendiente').sort((a, b) => (a.fecha || '9').localeCompare(b.fecha || '9'));
-  const fmtP = x => L(`${x.prioridad === 'Alta' ? '[!] ' : ''}${x.fecha ? fmtD(x.fecha) + ' ' : ''}${x.categoria ? x.categoria + ': ' : ''}${x.descripcion}`, { b: x.prioridad === 'Alta' });
-  pend.filter(x => x.tipo === 'proximo').forEach(x => push(8, fmtP(x)));
+  const fmtP = x => L(`${x.prioridad === 'Alta' ? '[!] ' : ''}${x.categoria && !/^Otro/.test(x.categoria) ? x.categoria.replace(/ \(.*\)/, '') + ': ' : ''}${x.descripcion}${x.fecha ? ' ' + fmtD(x.fecha) : ''}`, { b: x.prioridad === 'Alta' });
+  pend.filter(x => x.tipo === 'proximo').forEach(x => push(9, fmtP(x)));
+  if (pt.notaDestacada) push(9, L(pt.notaDestacada.toUpperCase(), { r: true, b: true }));
   const guard = d && d.date === ref ? d.guardia : null;
-  if (guard) push(8, L('Guardia: ' + guard, { b: true }));
-  pend.filter(x => x.tipo === 'alejado').forEach(x => push(9, fmtP(x)));
+  if (guard) push(9, L('Guardia: ' + guard, { r: true, b: true }));
+  pend.filter(x => x.tipo === 'alejado').forEach(x => push(10, fmtP(x)));
 
   return { pt, crit: pt.complejidad === 'Crítico', stale, cols };
 }
+
+/* Nota general del pase (por fecha), p. ej. "NPT: inicio vence 09/12" */
+async function getUnitNote(date) { const r = await DB.get('settings', 'nota_' + date); return r ? r.texto : ''; }
+async function setUnitNote(date, texto) { await DB.put('settings', { id: 'nota_' + date, texto }); }
 
 function lineText(l, mode = 'plain') {
   let t = l.t;
   if (l.m) return t;
   if (l.s) t += ` [${fmtD(l.s)}]`;
+  if (l.r && mode === 'pdf') t = '>> ' + t;
   if (l.c) t += mode === 'pdf' ? ' *' : ' ƒ';
   return t;
 }
@@ -216,7 +254,7 @@ function exportPasePDF(rows, meta) {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: fmt });
   const W = doc.internal.pageSize.getWidth();
   const usable = W - 16;
-  const prop = [1.25, 1.05, 0.9, 1.1, 1.15, 1.25, 1.2, 1.05, 1.0, 0.85];
+  const prop = [0.95, 1.15, 0.8, 0.75, 0.95, 1.0, 1.1, 1.25, 1.25, 0.8, 0.65];
   const tot = prop.reduce((a, b) => a + b, 0);
   const columnStyles = {}; prop.forEach((x, i) => columnStyles[i] = { cellWidth: usable * x / tot });
   doc.autoTable({
@@ -226,9 +264,10 @@ function exportPasePDF(rows, meta) {
     styles: { fontSize: 6.3, cellPadding: 1.1, overflow: 'linebreak', valign: 'top', lineColor: [180, 195, 215], lineWidth: 0.15 },
     headStyles: { fillColor: [14, 45, 87], textColor: 255, fontSize: 7, fontStyle: 'bold' },
     columnStyles, rowPageBreak: 'avoid',
-    didParseCell: (data) => { if (data.section === 'body' && rows[data.row.index].crit && data.column.index === 0) { data.cell.styles.fillColor = [253, 228, 228]; } },
+    didParseCell: (data) => { if (data.section !== 'body') return; if (rows[data.row.index].crit && data.column.index === 0) data.cell.styles.fillColor = [253, 228, 228]; if (rows[data.row.index].cols[data.column.index].some(l => l.r) && data.column.index === 9) data.cell.styles.textColor = [170, 20, 20]; },
     didDrawPage: () => {
       doc.setFontSize(11); doc.setTextColor(14, 45, 87); doc.text(pdfSafe(paseTitle(meta)), 8, 10);
+      if (meta.note) { doc.setTextColor(170, 20, 20); doc.text(pdfSafe(meta.note), W - 8, 10, { align: 'right' }); }
       doc.setFontSize(7); doc.setTextColor(90);
       doc.text(pdfSafe(`Generado ${fmtStamp(meta.generated)} por ${meta.user} · ${meta.scope} · * = valor calculado (fórmula en la app) · s/d = sin dato · [dd/mm] = dato de otro día`), 8, 15);
       doc.text(`CONFIDENCIAL — Información clínica protegida (Ley 25.326). Pág. ${doc.internal.getNumberOfPages()}`, 8, doc.internal.pageSize.getHeight() - 5);
@@ -240,9 +279,9 @@ function exportPasePDF(rows, meta) {
 function exportPaseExcel(rows, meta, ctx) {
   if (!window.XLSX) { toast('No se pudo cargar la librería Excel (requiere conexión la primera vez).', 'err'); return; }
   const wb = XLSX.utils.book_new();
-  const head = [[paseTitle(meta)], [`Generado ${fmtStamp(meta.generated)} por ${meta.user} · ${meta.scope} · ƒ = calculado · s/d = sin dato`], [], PASE_COLS];
+  const head = [[paseTitle(meta) + (meta.note ? '   —   ' + meta.note : '')], [`Generado ${fmtStamp(meta.generated)} por ${meta.user} · ${meta.scope} · ƒ = calculado · s/d = sin dato`], [], PASE_COLS];
   const ws = XLSX.utils.aoa_to_sheet(head.concat(rows.map(r => r.cols.map(c => cellText(c, 'plain')))));
-  ws['!cols'] = PASE_COLS.map(() => ({ wch: 42 }));
+  ws['!cols'] = PASE_COLS.map(() => ({ wch: 36 }));
   XLSX.utils.book_append_sheet(wb, ws, 'Pase');
 
   const dataHead = ['Cama', 'Paciente', 'HC', 'Complejidad', 'EG nac (sem)', 'EG nac (días)', 'EG corregida', 'Edad (días)', 'Día internación', 'PN (g)', 'Peso día (g)', 'Fecha peso', 'Ingresos (ml)', 'Egresos (ml)', 'Balance (ml) [calc]', 'Diuresis ml/kg/h [calc]', 'Soporte', 'FiO2', 'PEEP', 'MAP', 'Vol total ml/kg/d [calc]', 'Kcal/kg/d', 'Prot g/kg/d', 'GIR [calc]', 'Dx principales'];

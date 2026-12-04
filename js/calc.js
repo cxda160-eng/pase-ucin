@@ -40,15 +40,15 @@ const CAT = {
   accesoVascular: ['CUV', 'CUA', 'PICC', 'CVC percutáneo', 'CVC quirúrgico', 'Vía periférica', 'Línea arterial periférica', 'Otro acceso vascular'],
   dispositivo: ['TET', 'SOG', 'SNG', 'Gastrostomía', 'Sonda vesical', 'Drenaje pleural', 'Drenaje peritoneal', 'Ostomía', 'Otro dispositivo'],
   estadoAcceso: ['Funcionante', 'Con dificultad', 'Retirado'],
-  catMed: ['Antibióticos', 'Antifúngicos', 'Cafeína', 'Diuréticos', 'Drogas vasoactivas', 'Sedoanalgesia', 'Corticoides', 'Vitaminas y suplementos', 'Otros'],
+  catMed: ['Antibióticos', 'Antifúngicos', 'Cafeína', 'Diuréticos', 'Drogas vasoactivas', 'Sedoanalgesia', 'Corticoides', 'Vitaminas y suplementos', 'Transfusiones / hemoderivados', 'Otros'],
   unidadMed: ['mg/kg/dosis', 'mg/kg/día', 'mcg/kg/min', 'mcg/kg/h', 'mg/kg/h', 'UI/kg/dosis', 'UI/kg/día', 'mEq/kg/día', 'ml/kg/dosis', 'mg/dosis', 'Otra'],
   viaMed: ['EV', 'VO / SOG', 'IM', 'SC', 'Inhalatoria', 'Tópica', 'Intratraqueal', 'Otra'],
   estadoMed: ['Activo', 'Suspendido', 'Finalizado'],
-  tipoCultivo: ['Hemocultivo', 'Urocultivo', 'Cultivo de secreción traqueal', 'Cultivo de catéter', 'LCR', 'Hisopado', 'Otro material'],
+  tipoCultivo: ['Hemocultivo', 'Urocultivo', 'Aspirado traqueal (AT)', 'Cultivo de catéter', 'LCR', 'Hisopado', 'FilmArray / panel viral', 'CMV en orina', 'Búsqueda de hifas', 'Materno: urocultivo', 'Materno: placenta', 'Materno: SGB', 'Otro material'],
   estadoCultivo: ['Pendiente', 'Negativo', 'Positivo'],
-  tipoEstudio: ['Ecocardiograma', 'Ecografía cerebral', 'Ecografía abdominal', 'Radiografía', 'ECG', 'EEG / aEEG', 'Fondo de ojo', 'Otro'],
+  tipoEstudio: ['Ecocardiograma', 'Ecografía cerebral', 'POCUS cerebral', 'Ecografía abdominal', 'Radiografía', 'ECG', 'EEG / aEEG', 'Fondo de ojo', 'OEA / PEAT', 'Otro'],
   catPendProx: ['Laboratorio', 'Estudio', 'Interconsulta', 'Procedimiento', 'Control', 'Otro'],
-  catPendLejos: ['Vacunación', 'Screening neonatal (pesquisa metabólica)', 'Pesquisa auditiva (OEA/PEAT)', 'Fondo de ojo (ROP)', 'Potenciales evocados', 'Ecografía de control', 'Seguimiento / consultorio', 'Otro'],
+  catPendLejos: ['Vacunación', 'Screening neonatal (pesquisa metabólica)', 'Pesquisa auditiva (OEA/PEAT)', 'Fondo de ojo (ROP)', 'Potenciales evocados', 'Ecografía de control', 'DNI / trámites', 'RCP (curso a padres)', 'Fonoaudiología', 'Seguimiento / consultorio', 'Otro'],
   prioridad: ['Alta', 'Media', 'Baja'],
   estadoPend: ['Pendiente', 'Realizado', 'Cancelado'],
   grupoFactor: ['', '0+', '0−', 'A+', 'A−', 'B+', 'B−', 'AB+', 'AB−'],
@@ -58,24 +58,26 @@ const CAT = {
 
 /* Laboratorios (sin gases). Unidades editables aquí si su laboratorio usa otras. */
 const LAB_GROUPS = [
-  { g: 'Hemograma', f: [['hb', 'Hb', 'g/dL'], ['hto', 'Hto', '%'], ['gb', 'GB', '/mm³'], ['neut', 'Neutrófilos', '%'], ['linf', 'Linfocitos', '%'], ['cay', 'Cayados', '%'], ['plaq', 'Plaquetas', '/mm³']] },
+  { g: 'Hemograma', f: [['hb', 'Hb', 'g/dL'], ['hto', 'Hto', '%'], ['gb', 'GB', '/mm³'], ['cay', 'Cayados', '%'], ['neut', 'Neutrófilos', '%'], ['linf', 'Linfocitos', '%'], ['mono', 'Monocitos', '%'], ['eos', 'Eosinófilos', '%'], ['baso', 'Basófilos', '%'], ['plaq', 'Plaquetas', '/mm³'], ['ret', 'Reticulocitos', '%'], ['ferr', 'Ferritina', 'ng/mL']] },
   { g: 'Ionograma y minerales', f: [['na', 'Na', 'mEq/L'], ['k', 'K', 'mEq/L'], ['cl', 'Cl', 'mEq/L'], ['ca', 'Ca total', 'mg/dL'], ['cai', 'Ca iónico', 'mmol/L'], ['p', 'P', 'mg/dL'], ['mg', 'Mg', 'mg/dL']] },
-  { g: 'Metabólico y renal', f: [['glu', 'Glucemia', 'mg/dL'], ['urea', 'Urea', 'mg/dL'], ['crea', 'Creatinina', 'mg/dL'], ['lact', 'Lactato', 'mmol/L']] },
-  { g: 'Hepático', f: [['bt', 'BT', 'mg/dL'], ['bd', 'BD', 'mg/dL'], ['got', 'GOT', 'UI/L'], ['gpt', 'GPT', 'UI/L'], ['fal', 'FAL', 'UI/L'], ['ggt', 'GGT', 'UI/L'], ['prot', 'Proteínas tot.', 'g/dL'], ['alb', 'Albúmina', 'g/dL']] },
+  { g: 'Metabólico y renal', f: [['glu', 'Glucemia', 'mg/dL'], ['dxt', 'HGT / dextro', 'mg/dL'], ['urea', 'Urea', 'mg/dL'], ['crea', 'Creatinina', 'mg/dL'], ['lact', 'Lactato', 'mmol/L'], ['tg', 'Triglicéridos', 'mg/dL'], ['ct', 'Colesterol total', 'mg/dL']] },
+  { g: 'Hepático', f: [['bt', 'BT', 'mg/dL'], ['bd', 'BD', 'mg/dL'], ['btc', 'BT transcutánea', 'mg/dL'], ['got', 'GOT', 'UI/L'], ['gpt', 'GPT', 'UI/L'], ['fal', 'FAL', 'UI/L'], ['ggt', 'GGT', 'UI/L'], ['prot', 'Proteínas tot.', 'g/dL'], ['alb', 'Albúmina', 'g/dL']] },
   { g: 'Infección / inflamación', f: [['pcr', 'PCR', 'mg/L'], ['pct', 'Procalcitonina', 'ng/mL']] }
 ];
 const LAB_FIELDS = LAB_GROUPS.flatMap(g => g.f);
-const GAS_FIELDS = [['ph', 'pH', ''], ['pco2', 'pCO2', 'mmHg'], ['po2', 'pO2', 'mmHg'], ['hco3', 'HCO3', 'mEq/L'], ['eb', 'EB', 'mEq/L'], ['lact', 'Lactato', 'mmol/L']];
+const GAS_FIELDS = [['ph', 'pH', ''], ['pco2', 'pCO2', 'mmHg'], ['po2', 'pO2', 'mmHg'], ['hco3', 'HCO3', 'mEq/L'], ['eb', 'EB', 'mEq/L'], ['sat', 'Sat', '%'], ['lact', 'Lactato', 'mmol/L']];
+/* Analitos del "labo nutricional" (se muestra el último en la columna de estudios) */
+const NUT_LAB = ['ca', 'p', 'mg', 'fal', 'alb', 'prot', 'urea', 'tg', 'ret', 'ferr'];
 
 /* Parámetros respiratorios por modalidad */
 const RESP_PARAMS = {
   'Aire ambiente': [],
   'Cánula nasal': [['flujo', 'Flujo', 'L/min'], ['fio2', 'FiO2', '%']],
   'CNAF': [['flujo', 'Flujo', 'L/min'], ['fio2', 'FiO2', '%']],
-  'CPAP': [['peep', 'PEEP', 'cmH2O'], ['fio2', 'FiO2', '%'], ['interfaz', 'Interfaz', '', 'text']],
+  'CPAP': [['peep', 'PEEP', 'cmH2O'], ['fio2', 'FiO2', '%'], ['interfaz', 'Interfaz', '', 'text'], ['detalle', 'Detalle (AC, con soporte…)', '', 'text']],
   'VNI': [['modalidad', 'Modalidad', '', 'select', CAT.modVNI], ['pip', 'PIP', 'cmH2O'], ['peep', 'PEEP', 'cmH2O'], ['fr', 'FR prog.', 'rpm'], ['ti', 'Ti', 's'], ['fio2', 'FiO2', '%']],
   'VMI': [['modalidad', 'Modalidad', '', 'select', CAT.modVMI], ['pip', 'PIP', 'cmH2O'], ['peep', 'PEEP', 'cmH2O'], ['fr', 'FR prog.', 'rpm'], ['ti', 'Ti', 's'], ['ps', 'PS', 'cmH2O'], ['vt', 'VT', 'ml/kg'], ['map', 'MAP', 'cmH2O'], ['fio2', 'FiO2', '%']],
-  'VAFO': [['map', 'MAP', 'cmH2O'], ['amp', 'Amplitud (ΔP)', 'cmH2O'], ['hz', 'Frecuencia', 'Hz'], ['ie', 'I:E / Ti%', '', 'text'], ['vthf', 'VThf', 'ml/kg'], ['fio2', 'FiO2', '%']],
+  'VAFO': [['map', 'MAP', 'cmH2O'], ['amp', 'DP / amplitud', 'cmH2O'], ['hz', 'Frecuencia', 'Hz'], ['ie', 'I:E / Ti%', '', 'text'], ['vthf', 'VThf (VT)', 'ml/kg'], ['dco2', 'DCO2', ''], ['fio2', 'FiO2', '%']],
   'Otro': [['detalle', 'Detalle', '', 'text'], ['fio2', 'FiO2', '%']]
 };
 
@@ -125,23 +127,36 @@ const Calc = {
     const v = b.v / w.v;
     return { v, txt: `${signed(v)} ml/kg`, f: `${signed(b.v)} ml / ${r2(w.v)} kg (${w.src}) = ${signed(v)} ml/kg` };
   },
-  relIE(d) {
+  relEI(d) {
     const i = num(d && d.ingresos), e = num(d && d.egresos);
-    if (i === null || e === null || e === 0) return null;
-    const v = i / e;
-    return { v, txt: r2(v).toString(), f: `ingresos ${i} ml / egresos ${e} ml = ${r2(v)}` };
+    if (i === null || e === null || i === 0) return null;
+    const v = e / i;
+    return { v, txt: r2(v).toString(), f: `egresos ${e} ml / ingresos ${i} ml = ${r2(v)}` };
   },
   diuresis(d) {
     const ml = num(d && d.diuresisMl), h = num(d && d.diuresisHoras), w = Calc.pesoCalc(d);
     if (ml === null || !h || !w) return null;
     const v = ml / w.v / h;
-    return { v, txt: `${r1(v)} ml/kg/h`, f: `${ml} ml / ${r2(w.v)} kg (${w.src}) / ${h} h = ${r2(v)} ml/kg/h` };
+    return { v, txt: `${r1(v)} ml/kg/h`, f: `RD = ${ml} ml / ${r2(w.v)} kg (${w.src}) / ${h} h = ${r2(v)} ml/kg/h` };
   },
   ingresoKg(d) {
     const i = num(d && d.ingresos), w = Calc.pesoCalc(d);
     if (i === null || !w) return null;
     const v = i / w.v;
     return { v, txt: `${Math.round(v)} ml/kg/día`, f: `ingresos ${i} ml / ${r2(w.v)} kg (${w.src}) = ${r1(v)} ml/kg/día (asume registro de 24 h)` };
+  },
+  enteralKg(n, d) {
+    const t = num(n && n.volToma), k = num(n && n.nTomas), w = Calc.pesoCalc(d);
+    if (t === null || k === null || !w) return null;
+    const v = t * k / w.v;
+    return { v, txt: `${Math.round(v)} ml/kg/día`, f: `${t} ml × ${k} tomas = ${t * k} ml / ${r2(w.v)} kg (${w.src}) = ${r1(v)} ml/kg/día` };
+  },
+  incPond(d, older) { // incremento ponderal (método del peso promedio)
+    const a = num(d && d.peso), b = num(older && older.peso);
+    if (a === null || b === null) return null;
+    const days = diffDays(older.date, d.date); if (!days) return null;
+    const avg = (a + b) / 2 / 1000, v = (a - b) / avg / days;
+    return { v, txt: `${signed(v)} g/kg/día (${days} d)`, f: `(${a} − ${b} g) / peso promedio ${r2(avg)} kg / ${days} días (desde ${fmtD(older.date)}) = ${signed(v)} g/kg/día` };
   },
   volTotal(n) {
     const e = num(n && n.volEnteral), pa = num(n && n.volParenteral), o = num(n && n.volOtros);

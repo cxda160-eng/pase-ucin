@@ -89,7 +89,7 @@ function calcHTML(label, c, unitHint = '') {
 /* Líneas del pase → HTML */
 function linesHTML(lines) {
   return lines.map(l => {
-    const cls = [l.c ? 'ln-calc' : '', l.m ? 'ln-sd' : '', l.b ? 'ln-b' : ''].join(' ');
+    const cls = [l.c ? 'ln-calc' : '', l.m ? 'ln-sd' : '', l.b ? 'ln-b' : '', l.r ? 'ln-red' : ''].join(' ');
     return `<div class="ln ${cls}" ${l.f ? `title="${h(l.f)}"` : ''}>${h(l.t)}${l.s ? ` <span class="stale" title="Dato del ${fmtD(l.s, true)}: no hay carga del día">${fmtD(l.s)}</span>` : ''}${l.c ? ' <i class="fx">ƒ</i>' : ''}</div>`;
   }).join('');
 }

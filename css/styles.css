@@ -198,3 +198,9 @@ table.pase td a { color: inherit; text-decoration: none; }
 
 .grid > *, .cols2 > *, .summary-grid > * { min-width: 0; }
 html, body { overflow-x: hidden; }
+
+.ln-red { color: var(--red); font-weight: 700; } .unit-note { color: var(--red); font-size: .95rem; }
+.filters label.wide input { min-width: 260px; }
+table.pase.obs td, table.pase.peri td { font-size: .78rem; } .view-toggle { display: flex; gap: .4rem; }
+@media print { .ln-red, .unit-note { color: #b00 !important; } table.pase.obs, table.pase.peri { min-width: 0; } }
+table.pase.obs, table.pase.peri { min-width: 900px; }

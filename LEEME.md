@@ -20,7 +20,7 @@ Aplicación web para el pase médico diario de la UCIN, con módulos de Alto y B
 
 ## 2. Etapa 1: estructura de datos
 
-El documento "PASE UCIN" no llegó adjunto. La estructura sigue las 10 columnas y las secciones de las especificaciones. Si se envía el Word, se ajustan las etiquetas y el orden.
+Desde la v1.1 las columnas del pase siguen el documento "PASE UCIN" de la unidad (11 columnas: Paciente · Antecedentes y diagnósticos · EG, peso y balance · Vías · Aportes · Respiratorio · Tratamiento · Labos de 3 días sin gases · Cultivos, estudios y labo nutricional · Pendientes próximos · Pendientes alejados). Obstetricia y perinatología tienen además una vista en tabla con las columnas del pase obstétrico y perinatológico.
 
 | Tabla (store) | Qué guarda | Persistencia |
 |---|---|---|

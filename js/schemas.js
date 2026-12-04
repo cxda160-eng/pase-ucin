@@ -6,17 +6,29 @@
 const F_PATIENT = [
   { sec: 'Ubicación' },
   { k: 'cama', l: 'Cama', req: true }, { k: 'sector', l: 'Sector', ph: 'Ej.: UCIN A' }, { k: 'complejidad', l: 'Nivel de complejidad', t: 'sel', o: CAT.complejidad },
-  { sec: 'Identificación' },
-  { k: 'apellido', l: 'Apellido', req: true }, { k: 'nombre', l: 'Nombre', ph: 'o "RN de …"' }, { k: 'hc', l: 'Historia clínica' },
+  { sec: 'Identificación del RN' },
+  { k: 'apellido', l: 'Apellido', req: true }, { k: 'nombre', l: 'Nombre', ph: 'o "RN de …"' }, { k: 'gemelar', l: 'Gemelar', ph: 'Gemelar I / II' },
+  { k: 'hc', l: 'Historia clínica (HC)' }, { k: 'his', l: 'HIS' }, { k: 'dni', l: 'DNI del RN' },
   { k: 'fnac', l: 'Fecha de nacimiento', t: 'date' }, { k: 'hnac', l: 'Hora de nacimiento', t: 'time' }, { k: 'sexo', l: 'Sexo', t: 'sel', o: ['Masculino', 'Femenino', 'Indeterminado'] },
   { k: 'egNacSem', l: 'EG al nacer', t: 'num', u: 'semanas' }, { k: 'egNacDias', l: 'EG al nacer', t: 'num', u: '+ días (0-6)' }, { k: 'pesoNac', l: 'Peso al nacer', t: 'num', u: 'g' },
-  { k: 'grupoRN', l: 'Grupo y factor RN', t: 'sel', o: CAT.grupoFactor }, { k: 'grupoMat', l: 'Grupo y factor materno', t: 'sel', o: CAT.grupoFactor }, { k: 'fechaIngreso', l: 'Fecha de ingreso', t: 'date' },
-  { sec: 'Antecedentes y diagnósticos' },
-  { k: 'antPerinatales', l: 'Antecedentes perinatales', t: 'area', w: 3 },
+  { k: 'ballard', l: 'EG por Ballard', ph: 'ej. 27 semanas' }, { k: 'grupoRN', l: 'Grupo y factor RN', t: 'sel', o: CAT.grupoFactor }, { k: 'grupoMat', l: 'Grupo y factor materno', t: 'sel', o: CAT.grupoFactor },
+  { k: 'pcd', l: 'PCD (Coombs directa)', t: 'sel', o: ['Negativa', 'Positiva', 'No realizada'] }, { k: 'fechaIngreso', l: 'Fecha de ingreso', t: 'date' },
+  { sec: 'Madre' },
+  { k: 'madreNombre', l: 'Nombre de la madre' }, { k: 'madreEdad', l: 'Edad materna', t: 'num', u: 'años' }, { k: 'madreDni', l: 'DNI materno' },
+  { k: 'madreDomicilio', l: 'Domicilio' }, { k: 'madreTel', l: 'Teléfono' }, { k: 'madreOS', l: 'Obra social' },
+  { k: 'formulaObst', l: 'Fórmula obstétrica', ph: 'G2 P0 C1 A0' }, { k: 'sgb', l: 'SGB materno', ph: 'Negativo (26/11)' }, { k: 'serologias', l: 'Serologías maternas', ph: 'VDRL, HIV, toxo, HBV — fecha', w: 1 },
+  { sec: 'Antecedentes y nacimiento' },
+  { k: 'antPerinatales', l: 'Antecedentes perinatales (embarazo, parto)', t: 'area', w: 3 },
+  { k: 'apgar', l: 'Apgar', ph: '3/7' }, { k: 'reanimacion', l: 'Reanimación en sala de partos', w: 2, ph: 'VPP 5/100% → TET N°3 F 8.5' },
   { k: 'antMaternos', l: 'Antecedentes maternos relevantes', t: 'area', w: 3 },
-  { k: 'dxPrincipales', l: 'Diagnósticos principales', t: 'area', w: 3 },
+  { sec: 'Diagnósticos' },
+  { k: 'dxPrincipales', l: 'Diagnósticos principales', t: 'area', w: 3, rows: 3, help: 'Uno por línea' },
   { k: 'dxSecundarios', l: 'Diagnósticos secundarios', t: 'area', w: 3 },
-  { k: 'scores', l: 'Scores de gravedad', ph: 'SNAPPE-II 37 (fecha)…', w: 2 }, { k: 'altaPrevista', l: 'Alta prevista', t: 'date' }
+  { k: 'scores', l: 'Scores de gravedad', ph: 'SNAPPE-II 33', w: 2 }, { k: 'altaPrevista', l: 'Alta prevista', t: 'date' },
+  { sec: 'Screening y egreso' },
+  { k: 'hvb', l: 'Vacuna HBV', t: 'date' }, { k: 'bcg', l: 'BCG', t: 'date' }, { k: 'rcp', l: 'RCP a padres', t: 'date' },
+  { k: 'ppn1', l: '1ª pesquisa neonatal (PPN)', t: 'date' }, { k: 'ppn1Nro', l: 'N° de muestra 1ª PPN' }, { k: 'oea', l: 'OEA / PEAT', ph: 'pasa bilateral (fecha)' },
+  { k: 'ppn2', l: '2ª pesquisa neonatal', t: 'date' }, { k: 'ppn2Nro', l: 'N° de muestra 2ª PPN' }, { k: 'dniTramite', l: 'DNI (trámite)', ph: 'pendiente / iniciado / listo' }
 ];
 const F_EGRESO = [
   { k: 'estado', l: 'Estado', t: 'sel', o: ['Internado', 'Egresado'] }, { k: 'fechaEgreso', l: 'Fecha de egreso', t: 'date' }, { k: 'tipoEgreso', l: 'Tipo de egreso', t: 'sel', o: CAT.egreso }
@@ -28,13 +40,19 @@ const F_BALANCE = [
   { k: 'longitud', l: 'Longitud', t: 'num', u: 'cm' }, { k: 'pc', l: 'Perímetro cefálico', t: 'num', u: 'cm' },
   { sec: 'Balance (registro de 24 h)' },
   { k: 'ingresos', l: 'Ingresos', t: 'num', u: 'ml' }, { k: 'egresos', l: 'Egresos', t: 'num', u: 'ml' }, { k: 'balanceObs', l: 'Observaciones del balance' },
-  { k: 'diuresisMl', l: 'Diuresis', t: 'num', u: 'ml' }, { k: 'diuresisHoras', l: 'Horas de registro de diuresis', t: 'num', u: 'h', ph: 'ej. 24' }
+  { k: 'diuresisMl', l: 'Diuresis', t: 'num', u: 'ml' }, { k: 'diuresisHoras', l: 'Horas de registro de diuresis', t: 'num', u: 'h', ph: 'ej. 24' }, { k: 'catarsis', l: 'Catarsis', t: 'num', u: 'n° en 24 h' },
+  { sec: 'Antropometría con percentilos (cuando se mide)' },
+  { k: 'pesoPc', l: 'Peso: percentilo / Z', ph: 'pc63 / Z −0.4' }, { k: 'longPc', l: 'Talla: percentilo / Z', ph: 'Z −1.8' }, { k: 'pcPc', l: 'PC: percentilo / Z', ph: 'Z −2.6' }
 ];
 
 const F_NUT = [
   { k: 'tipoAlim', l: 'Tipo de alimentación', t: 'checks', o: CAT.tipoAlim, w: 3 },
+  { sec: 'Enteral (tomas)' },
+  { k: 'modoEnteral', l: 'Modo', ph: 'SOG / gavage / S/A / pecho' }, { k: 'leche', l: 'Leche', ph: 'LH / LHF / LPT / FI' }, { k: 'suplementos', l: 'Suplementos / módulos', ph: '+ 2 MP' },
+  { k: 'volToma', l: 'Volumen por toma', t: 'num', u: 'ml' }, { k: 'nTomas', l: 'N° de tomas por día', t: 'num', ph: '8' },
   { sec: 'Volúmenes' },
-  { k: 'volEnteral', l: 'Volumen enteral', t: 'num', u: 'ml/kg/día', help: 'Cargar 0 si está en ayuno' }, { k: 'volParenteral', l: 'Volumen parenteral', t: 'num', u: 'ml/kg/día', help: 'Cargar 0 si no recibe' }, { k: 'volOtros', l: 'Otros (drogas, flush)', t: 'num', u: 'ml/kg/día' },
+  { k: 'volEnteral', l: 'Volumen enteral', t: 'num', u: 'ml/kg/día', help: 'Cargar 0 si está en ayuno (abajo se calcula desde las tomas)' }, { k: 'volParenteral', l: 'Volumen parenteral', t: 'num', u: 'ml/kg/día', help: 'Cargar 0 si no recibe' }, { k: 'volOtros', l: 'Otros (drogas, flush)', t: 'num', u: 'ml/kg/día' },
+  { k: 'planParenteral', l: 'Plan parenteral / goteo', ph: 'GCL 2:1 + ClNa 1 ml', w: 3 },
   { sec: 'Glucosa y macronutrientes' },
   { k: 'dextrosa', l: 'Concentración de dextrosa', t: 'num', u: '%' }, { k: 'volGlucosado', l: 'Vol. solución glucosada', t: 'num', u: 'ml/kg/día', help: 'Solo la solución con dextrosa (sin lípidos) — para GIR' }, { k: 'glucosa', l: 'Aporte de glucosa (prescripto)', t: 'num', u: 'g/kg/día' },
   { k: 'kcal', l: 'Calorías totales', t: 'num', u: 'kcal/kg/día' }, { k: 'prot', l: 'Proteínas', t: 'num', u: 'g/kg/día' }, { k: 'lip', l: 'Lípidos', t: 'num', u: 'g/kg/día' },
@@ -95,10 +113,12 @@ const F_OBS = [
   { sec: 'Identificación' },
   { k: 'riesgo', l: 'Clasificación', t: 'sel', o: ['Alto riesgo', 'Bajo riesgo'], req: true }, { k: 'cama', l: 'Cama / sala' }, { k: 'estado', l: 'Estado', t: 'sel', o: ['Internada', 'Egresada'] },
   { k: 'nombre', l: 'Nombre', req: true, w: 2 }, { k: 'edad', l: 'Edad materna', t: 'num', u: 'años' },
+  { k: 'dni', l: 'DNI' }, { k: 'formulaObst', l: 'Fórmula obstétrica', ph: 'G3 C1 AB1' }, { k: 'grupo', l: 'Grupo y factor', t: 'sel', o: CAT.grupoFactor },
   { k: 'egSem', l: 'EG', t: 'num', u: 'semanas' }, { k: 'egDias', l: 'EG', t: 'num', u: '+ días' }, { k: 'egFecha', l: 'EG calculada al día', t: 'date', help: 'Fecha a la que corresponde la EG cargada' },
-  { k: 'grupo', l: 'Grupo y factor', t: 'sel', o: CAT.grupoFactor }, { k: 'fechaIngreso', l: 'Fecha de internación', t: 'date' },
+  { k: 'egNota', l: 'Precisión de la EG', ph: '+/- 1 sem' }, { k: 'fechaIngreso', l: 'Fecha de internación', t: 'date' }, { k: 'cmpf', l: 'Maduración pulmonar (MPF)', ph: 'completa 25/11' },
   { sec: 'Clínica' },
-  { k: 'motivo', l: 'Motivo de internación', t: 'area', w: 3 },
+  { k: 'motivo', l: 'Debido a (motivo de internación)', t: 'area', w: 3 },
+  { k: 'otros', l: 'Otros diagnósticos (DBT gestacional, hipotiroidismo…)', t: 'area', w: 3 },
   { k: 'antObst', l: 'Antecedentes obstétricos', ph: 'G P C A', t: 'area' }, { k: 'patologias', l: 'Patologías maternas', t: 'area' }, { k: 'ecografias', l: 'Estudios ecográficos', t: 'area' },
   { k: 'laboratorios', l: 'Laboratorios', t: 'area' }, { k: 'serologias', l: 'Cultivos y serologías', t: 'area' }, { k: 'tratamientos', l: 'Tratamientos actuales / medicación', t: 'area' },
   { k: 'evolucion', l: 'Evolución', t: 'area', w: 3, rows: 3 },
@@ -108,10 +128,17 @@ const F_OBS = [
 const F_PERI = [
   { sec: 'Identificación materna' },
   { k: 'nombre', l: 'Nombre materno', req: true, w: 2 }, { k: 'hc', l: 'HC / documento interno' },
-  { k: 'edad', l: 'Edad materna', t: 'num', u: 'años' }, { k: 'estado', l: 'Estado', t: 'sel', o: ['En seguimiento', 'Nacido', 'Cerrado'] }, { k: 'lugar', l: 'Lugar de nacimiento previsto' },
+  { k: 'edad', l: 'Edad materna', t: 'num', u: 'años' }, { k: 'formulaObst', l: 'Fórmula obstétrica', ph: 'G3P2' }, { k: 'dni', l: 'DNI' },
+  { k: 'os', l: 'Obra social' }, { k: 'derivada', l: 'Derivada de' }, { k: 'estado', l: 'Estado', t: 'sel', o: ['En seguimiento', 'Nacido', 'Cerrado'] },
   { k: 'egSem', l: 'EG', t: 'num', u: 'semanas' }, { k: 'egDias', l: 'EG', t: 'num', u: '+ días' }, { k: 'egFecha', l: 'EG calculada al día', t: 'date' },
+  { k: 'patologia', l: 'Patología (resumen para el pase)', w: 2, ph: 'Gemelar MCBA + TAPS / HDC izquierda severa' }, { k: 'lugar', l: 'Lugar de nacimiento previsto' },
   { k: 'patMaterna', l: 'Patología materna', t: 'area', w: 3 },
+  { k: 'antecedentes', l: 'Antecedentes personales y familiares', t: 'area', w: 3 },
+  { k: 'screening1T', l: 'Screening del primer trimestre', t: 'area', w: 3 },
+  { k: 'estudios', l: 'Estudios (cronológico, ambos fetos)', t: 'area', w: 3, rows: 6, help: 'Ecografías, ecocardio fetal, RMN, cariotipo… una línea por estudio con su fecha' },
+  { k: 'triage', l: 'Triage' }, { k: 'torch', l: 'TORCH', w: 2 },
   { sec: 'Plan' },
+  { k: 'fpp', l: 'FPP', t: 'date' }, { k: 'proxControl', l: 'Próximo control', t: 'date' }, { k: 'proxControlNota', l: 'Tipo de control', ph: 'Eco + sala' },
   { k: 'evolucion', l: 'Evolución', t: 'area', w: 3, rows: 3 }, { k: 'planNacimiento', l: 'Planificación del nacimiento', t: 'area', w: 3 },
   { k: 'observaciones', l: 'Observaciones y pendientes', t: 'area', w: 3 }
 ];

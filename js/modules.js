@@ -5,25 +5,53 @@
 'use strict';
 
 /* ============================== OBSTETRICIA ============================== */
-const obsFilter = { riesgo: '', egresadas: false };
+/* Vista tipo pase (tabla imprimible) para obstetricia y perinatología */
+function cellLines(...items) { return items.filter(x => has(x) && String(x).trim()).map(x => `<div class="ln">${h(x).replace(/\n/g, '<br>')}</div>`).join(''); }
+function tableDoc(title, cols, rows, cls) {
+  return `<div class="pase-doc"><div class="pase-title"><h2>${h(title)}</h2><span>${rows.length} paciente(s) · generado ${fmtStamp(new Date().toISOString())} por ${h(Auth.user.name)}</span></div>
+    ${rows.length ? `<div class="table-wrap"><table class="pase ${cls}"><thead><tr>${cols.map(c => `<th>${h(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr class="${r.hi ? 'crit' : ''}">${r.cells.map((c, i) => `<td data-label="${h(cols[i])}">${i === 0 && r.href ? `<a href="${r.href}">${c}</a>` : c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="empty-msg">Sin registros.</p>'}
+    <p class="pase-foot">Confidencial — información clínica protegida (Ley 25.326).</p></div>`;
+}
+
+
+const obsFilter = { riesgo: '', egresadas: false, vista: 'tabla' };
 async function viewObsList() {
   const all = await DB.all('obstetric');
-  VIEW().innerHTML = `<div class="page-head"><h1>Alto y bajo riesgo obstétrico</h1><div class="actions"><button class="btn" id="oxls">Excel</button><a class="btn primary edit-only" href="#/obstetricia/nueva">＋ Nueva paciente</a></div></div>
+  VIEW().innerHTML = `<div class="page-head"><h1>Alto y bajo riesgo obstétrico</h1><div class="actions"><div class="view-toggle"><button class="btn sm" data-v="tabla">Tabla (pase)</button><button class="btn sm" data-v="tarjetas">Tarjetas</button></div><button class="btn" id="oprint">⎙ Imprimir</button><button class="btn" id="oxls">Excel</button><a class="btn primary edit-only" href="#/obstetricia/nueva">＋ Nueva paciente</a></div></div>
   <div class="card filters"><label>Clasificación<select id="or"><option value="">Todas</option><option>Alto riesgo</option><option>Bajo riesgo</option></select></label>
-  <label class="chk"><input type="checkbox" id="oe"> Incluir egresadas</label></div><div id="olist" class="cards"></div>`;
+  <label class="chk"><input type="checkbox" id="oe"> Incluir egresadas</label></div><div id="olist"></div>`;
   $('#or').value = obsFilter.riesgo; $('#oe').checked = obsFilter.egresadas;
   let rows = [];
   const render = () => {
     obsFilter.riesgo = $('#or').value; obsFilter.egresadas = $('#oe').checked;
     rows = all.filter(o => (!obsFilter.riesgo || o.riesgo === obsFilter.riesgo) && (obsFilter.egresadas || o.estado !== 'Egresada'))
       .sort((a, b) => (a.riesgo || '').localeCompare(b.riesgo || '') || String(a.cama || '').localeCompare(String(b.cama || ''), 'es', { numeric: true }));
+    $$('[data-v]').forEach(b => b.classList.toggle('primary', b.dataset.v === obsFilter.vista));
+    if (obsFilter.vista === 'tabla') {
+      $('#olist').className = '';
+      $('#olist').innerHTML = tableDoc(`${Settings.get().unitName} — Alto y bajo riesgo obstétrico ${fmtD(App.ref, true)}`, ['Paciente', 'Debido a', 'Estudios', 'Tratamiento', 'Otros', 'Pendientes'], rows.map((o, i) => {
+        const eg = Calc.egActual(o.egSem, o.egDias, o.egFecha, App.ref);
+        return { hi: o.riesgo === 'Alto riesgo', href: '#/obstetricia/' + o.id, cells: [
+          cellLines(`${String(i + 1).padStart(2, '0')}. ${o.nombre}${has(o.edad) ? ' (' + o.edad + ')' : ''}`, [o.grupo, o.formulaObst].filter(Boolean).join(' '), o.dni ? 'DNI ' + o.dni : '', o.cama ? 'Cama ' + o.cama : '', o.riesgo),
+          cellLines(eg ? `${eg.txt}${o.egNota ? ' ' + o.egNota : ''}` : '', o.motivo, o.cmpf ? 'MPF: ' + o.cmpf : ''),
+          cellLines(o.ecografias, o.laboratorios, o.serologias),
+          cellLines(o.tratamientos),
+          cellLines(o.otros, o.patologias, o.antObst),
+          cellLines(o.pendientes, o.conducta ? 'Conducta: ' + o.conducta : '', o.planNacimiento ? 'Nacimiento: ' + o.planNacimiento : '', o.evolucion ? 'Evol.: ' + o.evolucion : '')] };
+      }), 'obs');
+      return;
+    }
+    $('#olist').className = 'cards';
     $('#olist').innerHTML = rows.length ? rows.map(o => { const eg = Calc.egActual(o.egSem, o.egDias, o.egFecha, App.ref);
       return `<a class="card mini ${o.riesgo === 'Alto riesgo' ? 'hi' : ''}" href="#/obstetricia/${o.id}"><div>${badge(o.riesgo || 'Sin clasificar', o.riesgo === 'Alto riesgo' ? 'red solid' : 'green')} ${o.estado === 'Egresada' ? badge('egresada', 'muted') : ''}</div>
         <h3>${h(o.nombre)}</h3><div class="sub">${o.cama ? 'Cama ' + h(o.cama) + ' · ' : ''}${has(o.edad) ? o.edad + ' años · ' : ''}${eg ? `<span class="calcv" title="${h(eg.f)}">EG ${eg.txt} ƒ</span>` : ''} ${o.grupo ? '· ' + h(o.grupo) : ''}</div>
         <div class="sub">${h((o.motivo || '').slice(0, 140))}</div>${o.pendientes ? `<div class="sub"><b>Pend.:</b> ${h(o.pendientes.slice(0, 120))}</div>` : ''}</a>`; }).join('')
       : '<p class="empty-msg">Sin pacientes registradas.</p>';
   };
-  $('#or').onchange = $('#oe').onchange = render; render();
+  $('#or').onchange = $('#oe').onchange = render;
+  $$('[data-v]').forEach(b => b.onclick = () => { obsFilter.vista = b.dataset.v; render(); });
+  $('#oprint').onclick = () => { obsFilter.vista = 'tabla'; render(); window.print(); };
+  render();
   $('#oxls').onclick = () => exportSimpleExcel('Obstetricia', F_OBS.filter(d => d.k).map(d => d.l + (d.u ? ` (${d.u})` : '')).concat(['EG actual (calc)']), rows.map(o => F_OBS.filter(d => d.k).map(d => o[d.k] ?? '').concat([(Calc.egActual(o.egSem, o.egDias, o.egFecha, App.ref) || {}).txt || ''])));
 }
 async function viewObsForm(id) {
@@ -38,15 +66,35 @@ async function viewObsForm(id) {
 }
 
 /* ============================== PERINATOLOGÍA ============================== */
+const periView = { vista: 'tabla' };
 async function viewPeriList() {
-  const all = (await DB.all('perinatal')).sort((a, b) => (a.estado || '').localeCompare(b.estado || ''));
-  VIEW().innerHTML = `<div class="page-head"><h1>Perinatología</h1><div class="actions"><button class="btn" id="pxls">Excel</button><a class="btn primary edit-only" href="#/perinatologia/nuevo">＋ Nuevo seguimiento</a></div></div>
-   <div class="cards">${all.length ? all.map(o => { const eg = Calc.egActual(o.egSem, o.egDias, o.egFecha, App.ref), fet = o.fetos || [];
+  const all = (await DB.all('perinatal')).sort((a, b) => (a.estado || '').localeCompare(b.estado || '') || (a.fpp || '9').localeCompare(b.fpp || '9'));
+  VIEW().innerHTML = `<div class="page-head"><h1>Perinatología</h1><div class="actions"><div class="view-toggle"><button class="btn sm" data-v="tabla">Tabla (pase)</button><button class="btn sm" data-v="tarjetas">Tarjetas</button></div><button class="btn" id="pprint">⎙ Imprimir</button><button class="btn" id="pxls">Excel</button><a class="btn primary edit-only" href="#/perinatologia/nuevo">＋ Nuevo seguimiento</a></div></div><div id="plist"></div>`;
+  const render = () => {
+    $$('[data-v]').forEach(b => b.classList.toggle('primary', b.dataset.v === periView.vista));
+    if (periView.vista === 'tabla') {
+      $('#plist').innerHTML = tableDoc(`${Settings.get().unitName} — Perinatología ${fmtD(App.ref, true)}`, ['Nombre de la madre', 'Patología / EG', 'Relevancia', 'Observaciones'], all.map((o, i) => {
+        const eg = Calc.egActual(o.egSem, o.egDias, o.egFecha, App.ref), fet = o.fetos || [];
+        return { href: '#/perinatologia/' + o.id, cells: [
+          cellLines(`${i + 1}. ${o.nombre}`, has(o.edad) ? o.edad + ' años' : '', o.formulaObst, o.dni ? 'DNI: ' + o.dni : '', o.os ? 'OS: ' + o.os : ''),
+          cellLines(`${eg ? eg.txt : 's/d EG'} / ${o.patologia || fet.map(f => f.patologia).filter(Boolean).join(' · ')}`, o.derivada ? 'Derivada de ' + o.derivada : '', o.patMaterna),
+          cellLines(o.antecedentes, o.screening1T ? 'Screening 1er T: ' + o.screening1T : '', o.estudios,
+            ...fet.filter(f => F_FETO.some(d => f[d.k])).map(f => `${f.etiqueta}: ` + F_FETO.filter(d => f[d.k]).map(d => `${d.l}: ${f[d.k]}`).join(' · ')),
+            o.triage ? 'TRIAGE: ' + o.triage : '', o.torch ? 'TORCH: ' + o.torch : ''),
+          cellLines(o.fpp ? 'FPP ' + fmtD(o.fpp, true) : '', o.proxControl ? `Control ${fmtD(o.proxControl)}${o.proxControlNota ? ' ' + o.proxControlNota : ''}` : '', o.planNacimiento, o.observaciones, o.evolucion, o.estado && o.estado !== 'En seguimiento' ? o.estado : '')] };
+      }), 'peri');
+      return;
+    }
+    $('#plist').innerHTML = `<div class="cards">${all.length ? all.map(o => { const eg = Calc.egActual(o.egSem, o.egDias, o.egFecha, App.ref), fet = o.fetos || [];
      return `<a class="card mini" href="#/perinatologia/${o.id}"><div>${badge(o.estado || 'En seguimiento', o.estado === 'Cerrado' ? 'muted' : 'blue')} ${fet.length > 1 ? badge('Múltiple · ' + fet.length + ' fetos', 'amber') : ''}</div>
-       <h3>${h(o.nombre)}</h3><div class="sub">${eg ? `<span class="calcv" title="${h(eg.f)}">EG ${eg.txt} ƒ</span>` : ''}</div>
-       ${fet.map(f => `<div class="sub"><b>${h(f.etiqueta)}:</b> ${h(f.patologia || 'sin patología cargada')}</div>`).join('')}</a>`; }).join('') : '<p class="empty-msg">Sin seguimientos registrados.</p>'}</div>`;
-  $('#pxls').onclick = () => exportSimpleExcel('Perinatologia', ['Madre', 'Estado', 'EG actual (calc)', 'Feto', ...F_FETO.map(d => d.l), 'Planificación del nacimiento', 'Observaciones y pendientes'],
-    all.flatMap(o => (o.fetos && o.fetos.length ? o.fetos : [{}]).map(f => [o.nombre, o.estado, (Calc.egActual(o.egSem, o.egDias, o.egFecha, App.ref) || {}).txt || '', f.etiqueta || '', ...F_FETO.map(d => f[d.k] || ''), o.planNacimiento || '', o.observaciones || ''])));
+       <h3>${h(o.nombre)}</h3><div class="sub">${eg ? `<span class="calcv" title="${h(eg.f)}">EG ${eg.txt} ƒ</span>` : ''} ${o.patologia ? '· ' + h(o.patologia) : ''}</div>
+       ${fet.map(f => `<div class="sub"><b>${h(f.etiqueta)}:</b> ${h(f.patologia || 'sin patología cargada')}</div>`).join('')}${o.fpp ? `<div class="sub">FPP ${fmtD(o.fpp, true)}</div>` : ''}</a>`; }).join('') : '<p class="empty-msg">Sin seguimientos registrados.</p>'}</div>`;
+  };
+  $$('[data-v]').forEach(b => b.onclick = () => { periView.vista = b.dataset.v; render(); });
+  $('#pprint').onclick = () => { periView.vista = 'tabla'; render(); window.print(); };
+  render();
+  $('#pxls').onclick = () => exportSimpleExcel('Perinatologia', ['Madre', 'Edad', 'Fórmula', 'DNI', 'OS', 'Estado', 'EG actual (calc)', 'Patología', 'Derivada de', 'Antecedentes', 'Screening 1er T', 'Estudios', 'Feto', ...F_FETO.map(d => d.l), 'TRIAGE', 'TORCH', 'FPP', 'Próximo control', 'Planificación del nacimiento', 'Observaciones y pendientes'],
+    all.flatMap(o => (o.fetos && o.fetos.length ? o.fetos : [{}]).map(f => [o.nombre, o.edad ?? '', o.formulaObst || '', o.dni || '', o.os || '', o.estado || '', (Calc.egActual(o.egSem, o.egDias, o.egFecha, App.ref) || {}).txt || '', o.patologia || '', o.derivada || '', o.antecedentes || '', o.screening1T || '', o.estudios || '', f.etiqueta || '', ...F_FETO.map(d => f[d.k] || ''), o.triage || '', o.torch || '', o.fpp || '', o.proxControl || '', o.planNacimiento || '', o.observaciones || ''])));
 }
 async function viewPeriForm(id) {
   const isNew = id === 'nuevo';
@@ -172,14 +220,14 @@ async function loadDemo() {
   const r = App.ref, d = (n) => addDays(r, n);
   const mk = async (s, o) => DB.put(s, o);
   const P = [];
-  P[0] = await mk('patients', { cama: '1', sector: 'UCIN A', complejidad: 'Crítico', apellido: 'DEMO', nombre: 'RN Uno', hc: 'D-0001', fnac: d(-12), hnac: '03:40', sexo: 'Masculino', egNacSem: 26, egNacDias: 4, pesoNac: 820, grupoRN: '0+', grupoMat: '0+', fechaIngreso: d(-12), estado: 'Internado', antPerinatales: 'Cesárea por preeclampsia grave. Maduración pulmonar completa. Apgar 5/8.', antMaternos: 'Primigesta, 29 años, preeclampsia.', dxPrincipales: 'RNPT 26.4 sem / PBEN. SDR. Sepsis tardía en estudio.', dxSecundarios: 'Hiperbilirrubinemia del prematuro. Anemia del prematuro.', scores: 'SNAPPE-II 42 (ingreso)' });
+  P[0] = await mk('patients', { cama: '1', sector: 'UCIN A', complejidad: 'Crítico', apellido: 'DEMO', nombre: 'RN Uno', hc: 'D-0001', his: 'H-0001', madreNombre: 'Madre DEMO', madreEdad: 29, formulaObst: 'G1 P0 C1 A0', apgar: '5/8', sgb: 'Negativo', serologias: 'VDRL, HIV, HBV neg', pcd: 'Negativa', hvb: d(-12), ppn1: d(-9), ppn1Nro: '000001', notaDestacada: 'Control de glucemia c/6 h todo el fin de semana', fnac: d(-12), hnac: '03:40', sexo: 'Masculino', egNacSem: 26, egNacDias: 4, pesoNac: 820, grupoRN: '0+', grupoMat: '0+', fechaIngreso: d(-12), estado: 'Internado', antPerinatales: 'Cesárea por preeclampsia grave. Maduración pulmonar completa.', reanimacion: 'VPP → TET N°2.5 F 7', antMaternos: 'Primigesta, 29 años, preeclampsia.', dxPrincipales: 'RNPT/PAEG\nSDR (surfactante x1)\nSepsis tardía en estudio', dxSecundarios: 'Hiperbilirrubinemia del prematuro\nAnemia del prematuro', scores: 'SNAPPE-II 42 (ingreso)' });
   P[1] = await mk('patients', { cama: '2', sector: 'UCIN A', complejidad: 'Alta', apellido: 'DEMO', nombre: 'RN Dos', hc: 'D-0002', fnac: d(-25), sexo: 'Femenino', egNacSem: 30, egNacDias: 1, pesoNac: 1350, grupoRN: 'A+', grupoMat: 'A+', fechaIngreso: d(-25), estado: 'Internado', dxPrincipales: 'RNPT 30.1 sem. DBP en evolución.', altaPrevista: null });
   P[2] = await mk('patients', { cama: '3', sector: 'UCIN B', complejidad: 'Intermedia', apellido: 'DEMO', nombre: 'RN Tres', hc: 'D-0003', fnac: d(-1), hnac: '22:10', sexo: 'Masculino', egNacSem: 39, egNacDias: 2, pesoNac: 3400, fechaIngreso: d(-1), estado: 'Internado', dxPrincipales: 'RNT. Encefalopatía hipóxico-isquémica moderada. Hipotermia terapéutica.' });
   P[3] = await mk('patients', { cama: '4', sector: 'UCIN B', complejidad: 'Baja', apellido: 'DEMO', nombre: 'RN Cuatro', hc: 'D-0004', fnac: d(-40), sexo: 'Femenino', egNacSem: 32, egNacDias: 0, pesoNac: 1600, fechaIngreso: d(-40), estado: 'Internado', dxPrincipales: 'RNPT 32 sem. En recuperación nutricional.', altaPrevista: d(3) });
 
   const daily = async (p, date, o) => DB.put('dailies', Object.assign({ id: `${p.id}_${date}`, patientId: p.id, date }, o));
   await daily(P[0], d(-1), { peso: 860, ingresos: 128, egresos: 95, diuresisMl: 70, diuresisHoras: 24, resp: { soporte: 'VAFO', map: 12, amp: 22, hz: 12, fio2: 40, satObj: '90-95', ultMod: d(-1) }, nut: { tipoAlim: ['NPT', 'Leche humana'], volEnteral: 20, volParenteral: 120, dextrosa: 10, volGlucosado: 110, prot: 3.5, lip: 3, kcal: 95 } });
-  await daily(P[0], r, { peso: 875, ingresos: 135, egresos: 110, diuresisMl: 82, diuresisHoras: 24, resp: { soporte: 'VAFO', map: 11, amp: 20, hz: 12, fio2: 35, satObj: '90-95', ultMod: r, evolucion: 'Descenso progresivo de FiO2.', plan: 'Bajar MAP según oxigenación. Rx control.' }, nut: { tipoAlim: ['NPT', 'Leche humana'], volEnteral: 30, volParenteral: 115, dextrosa: 10, volGlucosado: 105, prot: 3.5, lip: 3, kcal: 98, na: 3, k: 2, ca: 80, p: 50, tolerancia: 'Buena', deposiciones: 'Meconiales' }, guardia: 'Control de glucemia a las 22 h. Ver resultado de hemocultivo.' });
+  await daily(P[0], r, { peso: 875, ingresos: 135, egresos: 110, diuresisMl: 82, diuresisHoras: 24, catarsis: 3, resp: { soporte: 'VAFO', map: 11, dco2: 40, amp: 20, hz: 12, fio2: 35, satObj: '90-95', ultMod: r, evolucion: 'Descenso progresivo de FiO2.', plan: 'Bajar MAP según oxigenación. Rx control.' }, nut: { tipoAlim: ['NPT', 'Leche humana'], modoEnteral: 'SOG', leche: 'LH', volToma: 3, nTomas: 8, planParenteral: 'NPT', volEnteral: 30, volParenteral: 115, dextrosa: 10, volGlucosado: 105, prot: 3.5, lip: 3, kcal: 98, na: 3, k: 2, ca: 80, p: 50, tolerancia: 'Buena', deposiciones: 'Meconiales' }, guardia: 'Control de glucemia a las 22 h. Ver resultado de hemocultivo.' });
   await daily(P[1], r, { peso: 1610, ingresos: 260, egresos: 190, diuresisMl: 160, diuresisHoras: 24, resp: { soporte: 'CPAP', peep: 6, fio2: 28, interfaz: 'Prongs', satObj: '90-95', ultMod: d(-4) }, nut: { tipoAlim: ['Leche humana fortificada'], volEnteral: 160, volParenteral: 0, kcal: 125, prot: 3.8, fortificacion: 'Fortificador LH 1 sobre/25 ml' } });
   await daily(P[2], r, { peso: 3380, ingresos: 190, egresos: 140, diuresisMl: 110, diuresisHoras: 24, resp: { soporte: 'Aire ambiente' }, nut: { tipoAlim: ['Ayuno', 'NPT'], volEnteral: 0, volParenteral: 50, dextrosa: 10, volGlucosado: 50 } });
   await daily(P[3], d(-1), { peso: 2050, resp: { soporte: 'Aire ambiente' }, nut: { tipoAlim: ['Leche humana'], volEnteral: 170, volParenteral: 0 } });
@@ -197,7 +245,7 @@ async function loadDemo() {
 
   await mk('labs', { patientId: P[0].id, tipo: 'lab', dt: d(-1) + 'T06:00', v: { hb: 11.2, hto: 34, gb: 18500, neut: 68, plaq: 98000, pcr: 24, na: 136, k: 4.8, bt: 7.9, bd: 0.5 } });
   await mk('labs', { patientId: P[0].id, tipo: 'lab', dt: r + 'T06:00', v: { hb: 10.6, hto: 32, plaq: 110000, pcr: 15, glu: 92, crea: 0.8 } });
-  await mk('labs', { patientId: P[0].id, tipo: 'gas', muestra: 'Arterial', dt: r + 'T05:30', v: { ph: 7.32, pco2: 48, po2: 55, hco3: 24, eb: -2, lact: 1.8 } });
+  await mk('labs', { patientId: P[0].id, tipo: 'gas', muestra: 'Arterial', dt: r + 'T05:30', v: { ph: 7.32, pco2: 48, po2: 55, hco3: 24, eb: -2, sat: 92, lact: 1.8 } });
   await mk('labs', { patientId: P[2].id, tipo: 'gas', muestra: 'Arterial', dt: r + 'T07:00', v: { ph: 7.38, pco2: 40, po2: 70, hco3: 23, eb: -3, lact: 2.5 } });
 
   await mk('cultures', { patientId: P[0].id, tipo: 'Hemocultivo', material: 'Periférico x2', fecha: d(-2), estado: 'Pendiente' });
@@ -213,8 +261,8 @@ async function loadDemo() {
   await mk('pendings', { patientId: P[3].id, tipo: 'alejado', categoria: 'Vacunación', descripcion: 'Vacunas de los 2 meses', fecha: d(5), prioridad: 'Baja', estado: 'Pendiente' });
   await mk('pendings', { patientId: P[2].id, tipo: 'proximo', categoria: 'Interconsulta', descripcion: 'Neurología infantil', prioridad: 'Media', estado: 'Pendiente' });
 
-  await mk('obstetric', { riesgo: 'Alto riesgo', cama: 'ARO 3', estado: 'Internada', nombre: 'DEMO Paciente obstétrica', edad: 34, egSem: 31, egDias: 2, egFecha: r, grupo: '0−', fechaIngreso: d(-3), motivo: 'Preeclampsia con criterios de gravedad.', antObst: 'G2 P1', tratamientos: 'Sulfato de magnesio. Maduración pulmonar completa.', conducta: 'Expectante con controles estrictos.', planNacimiento: 'Cesárea si deterioro materno o fetal.', pendientes: 'Doppler fetal mañana.' });
-  await mk('perinatal', { nombre: 'DEMO Madre perinatología', estado: 'En seguimiento', egSem: 28, egDias: 0, egFecha: r, patMaterna: 'Sin patología relevante.', planNacimiento: 'Nacimiento en centro con cirugía cardiovascular.', fetos: [
+  await mk('obstetric', { riesgo: 'Alto riesgo', cama: 'ARO 3', estado: 'Internada', nombre: 'DEMO Paciente obstétrica', edad: 34, formulaObst: 'G2 P1', ecografias: 'Eco: PFE 1300 g (pc 9). Doppler UT > pc95.', laboratorios: 'Hto 33 / Hb 11.7 / GB 18400 / Plaq 260000', otros: 'HTA crónica', egSem: 31, egDias: 2, egFecha: r, grupo: '0−', fechaIngreso: d(-3), motivo: 'Preeclampsia con criterios de gravedad.', antObst: 'G2 P1', tratamientos: 'Sulfato de magnesio. Maduración pulmonar completa.', conducta: 'Expectante con controles estrictos.', planNacimiento: 'Cesárea si deterioro materno o fetal.', pendientes: 'Doppler fetal mañana.' });
+  await mk('perinatal', { nombre: 'DEMO Madre perinatología', edad: 30, formulaObst: 'G2P1', estado: 'En seguimiento', patologia: 'Gemelar MCBA / cardiopatía fetal (Feto A)', fpp: addDays(r, 84), proxControl: addDays(r, 7), proxControlNota: 'Eco + sala', estudios: 'Eco fetal: crecimiento acorde x2.\nEcocardio fetal: pendiente confirmación Feto A.', triage: 'Negativo', egSem: 28, egDias: 0, egFecha: r, patMaterna: 'Sin patología relevante.', planNacimiento: 'Nacimiento en centro con cirugía cardiovascular.', fetos: [
     { etiqueta: 'Feto A', patologia: 'Cardiopatía congénita compleja (sospecha)', ecoFetal: 'Pendiente confirmación', relevancia: 'Requiere evaluación cardiológica al nacer.' },
     { etiqueta: 'Feto B', patologia: 'Sin patología detectada', ecografias: 'Crecimiento acorde.' }] });
 }

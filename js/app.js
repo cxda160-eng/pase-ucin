@@ -245,10 +245,13 @@ async function viewPase() {
   <div class="card filters no-print">
     <label>Vista<select id="pScope"><option value="censo">Censo completo UCIN</option><option value="sector">Por sector</option><option value="cama">Por cama</option><option value="paciente">Por paciente</option></select></label>
     <label id="pValWrap">Selección<select id="pVal"></select></label>
+    <label class="wide">Nota del día (encabezado)<input id="pNote" placeholder="Ej.: NPT: inicio vence 09/12" ${Auth.can('edit') ? '' : 'disabled'}></label>
     <label>Hoja PDF<select id="pPage"><option value="legal">Oficio / Legal</option><option value="a4">A4</option><option value="a3">A3</option></select></label>
     <span class="legend"><span class="ln-calc">ƒ calculado</span> · <span class="sd">s/d sin dato</span> · <span class="stale">dd/mm</span> dato de otro día · <span class="critbox"></span> crítico</span>
   </div>
   <div id="paseOut"></div>`;
+  $('#pNote').value = await getUnitNote(App.ref);
+  $('#pNote').onchange = async () => { await setUnitNote(App.ref, $('#pNote').value.trim()); render(); toast('Nota guardada'); };
   $('#pScope').value = paseOpts.scope; $('#pPage').value = Settings.get().pdfPage || 'legal';
   const fillVal = () => {
     const s = $('#pScope').value, sel = $('#pVal');
@@ -266,12 +269,12 @@ async function viewPase() {
     if (paseOpts.scope === 'cama' || paseOpts.scope === 'paciente') sel = pts.filter(p => p.id === paseOpts.value);
     rows = sel.map(p => buildPaseRow(ctx, p));
     Object.assign(meta, {
-      ref: App.ref, generated: new Date().toISOString(), user: Auth.user.name,
+      ref: App.ref, note: $('#pNote').value.trim(), generated: new Date().toISOString(), user: Auth.user.name,
       scope: { censo: 'Censo completo', sector: 'Sector ' + paseOpts.value, cama: 'Cama ' + (sel[0] ? sel[0].cama : ''), paciente: 'Paciente: ' + (sel[0] ? ptName(sel[0]) : '') }[paseOpts.scope],
       scopeFile: { censo: 'censo', sector: 'sector_' + paseOpts.value, cama: 'cama_' + (sel[0] ? sel[0].cama : ''), paciente: 'cama_' + (sel[0] ? sel[0].cama : '') }[paseOpts.scope].replace(/[^\w-]+/g, '_')
     });
     $('#paseOut').innerHTML = `<div class="pase-doc">
-      <div class="pase-title"><h2>${h(paseTitle(meta))}</h2><span>${h(meta.scope)} · ${rows.length} paciente(s) · generado ${fmtStamp(meta.generated)} por ${h(meta.user)}</span></div>
+      <div class="pase-title"><h2>${h(paseTitle(meta))}</h2>${meta.note ? `<b class="unit-note">${h(meta.note)}</b>` : ''}<span>${h(meta.scope)} · ${rows.length} paciente(s) · generado ${fmtStamp(meta.generated)} por ${h(meta.user)}</span></div>
       ${rows.length ? `<div class="table-wrap"><table class="pase"><thead><tr>${PASE_COLS.map((c, i) => `<th>${i + 1}. ${h(c)}</th>`).join('')}</tr></thead>
       <tbody>${rows.map(r => `<tr class="${r.crit ? 'crit' : ''}">${r.cols.map((c, i) => `<td data-label="${i + 1}. ${h(PASE_COLS[i])}">${i === 0 ? `<a class="no-print-link" href="#/paciente/${r.pt.id}/resumen">` : ''}${linesHTML(c)}${i === 0 ? '</a>' : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
       : '<p class="empty-msg">No hay pacientes para esta selección.</p>'}
@@ -370,7 +373,7 @@ async function tabBalance(pt, T, ctx) {
   const prev = prevWeighed(ctx, pt.id, App.ref);
   T.innerHTML = `<div class="card">${dayBar(pt, 'Datos')}<form id="bf">
     <div class="calcs">${calcHTML('Variación de peso', Calc.pesoVar(d, prev), prev ? '' : 'no hay peso previo cargado')}${calcHTML('Balance', Calc.balance(d), 'ingresos y egresos')}${calcHTML('Balance por kg', Calc.balanceKg(d), 'balance y peso')}
-      ${calcHTML('Relación I/E', Calc.relIE(d), 'ingresos y egresos')}${calcHTML('Diuresis', Calc.diuresis(d), 'diuresis, horas y peso')}${calcHTML('Ingreso hídrico real', Calc.ingresoKg(d), 'ingresos y peso')}</div>
+      ${calcHTML('Relación E/I', Calc.relEI(d), 'ingresos y egresos')}${calcHTML('RD (ritmo diurético)', Calc.diuresis(d), 'diuresis, horas y peso')}${calcHTML('Incremento ponderal', Calc.incPond(d, weekAgoWeighed(ctx, pt.id, App.ref)), 'peso de hoy y de ≥2 días antes')}${calcHTML('Ingreso hídrico real', Calc.ingresoKg(d), 'ingresos y peso')}</div>
     ${formHTML(F_BALANCE, d)}<div class="form-actions edit-only"><button class="btn primary">Guardar día</button></div></form></div>`;
   $('#bf').onsubmit = async (e) => { e.preventDefault(); try { await saveDaily(pt.id, App.ref, readForm(T, F_BALANCE)); toast('Guardado'); route(); } catch (err) { toast(err.message, 'err'); } };
 }
@@ -398,7 +401,7 @@ async function tabNut(pt, T) {
   const d = await getDaily(pt.id, App.ref);
   const n = d.nut || {};
   T.innerHTML = `<div class="card">${dayBar(pt, 'Aportes')}<div id="copyBanner"></div><form id="nf">
-    <div class="calcs">${calcHTML('Volumen total', Calc.volTotal(n), 'enteral y parenteral')}${calcHTML('GIR', Calc.gir(n), 'dextrosa % y volumen glucosado')}</div>
+    <div class="calcs">${calcHTML('Enteral por tomas', Calc.enteralKg(n, d), 'volumen por toma, n° de tomas y peso del día')}${calcHTML('Volumen total (LT)', Calc.volTotal(n), 'enteral y parenteral')}${calcHTML('GIR', Calc.gir(n), 'dextrosa % y volumen glucosado')}</div>
     ${formHTML(F_NUT, n)}<div class="form-actions edit-only"><button type="button" class="btn" id="copyPrev">Traer del día anterior</button><button class="btn primary">Guardar aportes</button></div></form></div>`;
   $('#copyPrev').onclick = async () => {
     const pd = await prevDailyWith(pt.id, App.ref, 'nut');
@@ -548,8 +551,10 @@ async function tabPend(pt, T) {
   const d = await getDaily(pt.id, App.ref);
   T.innerHTML = `<div class="card">${dayBar(pt, 'Indicaciones especiales para la próxima guardia')}
       <form id="gf">${formHTML([{ k: 'guardia', l: 'Indicaciones para la guardia', t: 'area', w: 3, rows: 3 }], d)}<div class="form-actions edit-only"><button class="btn primary">Guardar indicaciones</button></div></form></div>
+    <div class="card"><form id="nd">${formHTML([{ k: 'notaDestacada', l: 'Nota destacada (se muestra en rojo en el pase todos los días hasta que la borre)', t: 'area', w: 3, ph: 'PERMANECER EN CPAP TODO EL FINDE / LUNES SUSPENDE MERO' }], pt)}<div class="form-actions edit-only"><button class="btn primary">Guardar nota</button></div></form></div>
     <div class="cols2"><div class="card" id="pp"></div><div class="card" id="pa"></div></div>
     <label class="chk"><input type="checkbox" id="showDone"> Mostrar realizados / cancelados</label>`;
+  $('#nd').onsubmit = async (e) => { e.preventDefault(); const cur = await DB.get('patients', pt.id); cur.notaDestacada = readForm($('#nd'), [{ k: 'notaDestacada', l: 'n' }]).notaDestacada; await DB.put('patients', cur); toast('Nota guardada'); };
   $('#gf').onsubmit = async (e) => { e.preventDefault(); await saveDaily(pt.id, App.ref, readForm(T.querySelector('#gf'), [{ k: 'guardia', l: 'g' }])); toast('Guardado'); };
   const mk = (tipo, title, el) => ({
     store: 'pendings', pid: pt.id, defs: fPend(tipo), title,
