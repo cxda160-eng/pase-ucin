@@ -5,9 +5,12 @@
 'use strict';
 
 const DB_NAME = 'paseUCIN';
-const DB_VER = 1;
+const DB_VER = 2;
 const PATIENT_STORES = ['dailies', 'accesses', 'meds', 'labs', 'cultures', 'studies', 'pendings'];
-const STORES = ['patients', ...PATIENT_STORES, 'obstetric', 'perinatal', 'audit', 'users', 'settings'];
+const STORES = ['patients', ...PATIENT_STORES, 'obstetric', 'perinatal', 'audit', 'users', 'settings', 'local'];
+/* Stores que se sincronizan (cifrados) con la nube */
+const SYNC_STORES = ['patients', ...PATIENT_STORES, 'obstetric', 'perinatal', 'audit', 'settings'];
+const CLINICAL_STORES = ['patients', ...PATIENT_STORES, 'obstetric', 'perinatal', 'audit', 'settings'];
 const META_KEYS = ['updatedAt', 'updatedBy', 'createdAt', 'createdBy'];
 
 let _db = null;
@@ -68,6 +71,7 @@ async function logAudit(entity, entityId, action, changes, patientId) {
     entity, entityId, action, patientId: patientId || null, changes
   };
   await p(store('audit', 'readwrite').put(rec));
+  if (typeof Sync !== 'undefined' && Sync.active) Sync.push('audit', rec);
 }
 
 const DB = {
@@ -85,6 +89,7 @@ const DB = {
     else { obj.createdAt = prev.createdAt; obj.createdBy = prev.createdBy; }
     const changes = diffObjects(prev, obj);
     await p(store(s, 'readwrite').put(obj));
+    if (typeof Sync !== 'undefined' && Sync.active && SYNC_STORES.includes(s)) Sync.push(s, obj);
     if (opts.audit !== false && s !== 'audit' && (changes.length || !prev)) {
       await logAudit(s, obj.id, prev ? 'modificación' : 'alta', changes,
         obj.patientId || (s === 'patients' ? obj.id : null));
@@ -95,31 +100,34 @@ const DB = {
   async del(s, id) {
     const prev = await DB.get(s, id);
     await p(store(s, 'readwrite').delete(id));
+    if (typeof Sync !== 'undefined' && Sync.active && SYNC_STORES.includes(s)) Sync.pushDelete(s, id);
     if (s !== 'audit') await logAudit(s, id, 'eliminación', diffObjects(prev, null), prev && (prev.patientId || (s === 'patients' ? id : null)));
   },
 
+  rawPut: (s, obj) => p(store(s, 'readwrite').put(obj)),
+  rawDel: (s, id) => p(store(s, 'readwrite').delete(id)),
+  async clearLocal(stores = CLINICAL_STORES) {
+    const t = _db.transaction(stores, 'readwrite'); stores.forEach(s => t.objectStore(s).clear());
+    await new Promise((res, rej) => { t.oncomplete = res; t.onerror = () => rej(t.error); });
+  },
   async dump() {
     const out = { app: 'paseUCIN', version: DB_VER, exportedAt: new Date().toISOString(), data: {} };
-    for (const s of STORES) out.data[s] = await DB.all(s);
+    for (const s of STORES.filter(x => !['local', 'users'].includes(x))) out.data[s] = await DB.all(s);
     return out;
   },
 
   async restore(dump) {
     if (!dump || dump.app !== 'paseUCIN' || !dump.data) throw new Error('Archivo de respaldo no válido');
-    const t = _db.transaction(STORES, 'readwrite');
-    STORES.forEach(s => t.objectStore(s).clear());
-    STORES.forEach(s => (dump.data[s] || []).forEach(r => t.objectStore(s).put(r)));
+    const RS = CLINICAL_STORES;
+    const t = _db.transaction(RS, 'readwrite');
+    RS.forEach(s => t.objectStore(s).clear());
+    RS.forEach(s => (dump.data[s] || []).forEach(r => t.objectStore(s).put(r)));
     await new Promise((res, rej) => { t.oncomplete = res; t.onerror = () => rej(t.error); });
+    if (typeof Sync !== 'undefined' && Sync.active) await Sync.pushAll(SYNC_STORES.filter(s => s !== 'audit'));
     await logAudit('sistema', '-', 'restauración de respaldo', [{ campo: 'archivo', antes: '', despues: dump.exportedAt }], null);
   },
 
-  async wipeClinical() {
-    const keep = ['users', 'settings', 'audit'];
-    const t = _db.transaction(STORES, 'readwrite');
-    STORES.filter(s => !keep.includes(s)).forEach(s => t.objectStore(s).clear());
-    await new Promise((res, rej) => { t.oncomplete = res; t.onerror = () => rej(t.error); });
-    await logAudit('sistema', '-', 'borrado de datos clínicos', [], null);
-  }
+  async wipeClinical() { await DB.clearLocal(); }
 };
 
 /* ---------------------------- Configuración ---------------------------- */
@@ -161,8 +169,10 @@ function deepMerge(base, over) {
   return base;
 }
 
-/* ------------------------------ Usuarios ------------------------------ */
-const ROLES = { admin: 'Administrador', medico: 'Médico', consulta: 'Consulta (solo lectura)' };
+/* ------------------------------ Usuarios ------------------------------
+   Las cuentas son de Firebase Authentication; el rol está en Firestore (members/{uid}).
+------------------------------------------------------------------------- */
+const ROLES = { admin: 'Administrador', medico: 'Médico', consulta: 'Consulta (solo lectura)', pendiente: 'Pendiente de aprobación', inactivo: 'Inactivo' };
 
 function b64(buf) {
   const bytes = new Uint8Array(buf); let s = '';
@@ -171,59 +181,13 @@ function b64(buf) {
 }
 function unb64(s) { return Uint8Array.from(atob(s), c => c.charCodeAt(0)); }
 
-async function hashSecret(secret, saltB64) {
-  const salt = saltB64 ? unb64(saltB64) : crypto.getRandomValues(new Uint8Array(16));
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' }, key, 256);
-  return { hash: b64(bits), salt: b64(salt) };
-}
-
 const Auth = {
-  user: null,
-  async hasUsers() { return (await DB.all('users')).length > 0; },
-  async createUser({ username, name, role, secret }) {
-    username = username.trim().toLowerCase();
-    if (!/^[a-z0-9._-]{3,30}$/.test(username)) throw new Error('Usuario: 3-30 caracteres (letras, números, . _ -)');
-    if (!secret || secret.length < 6) throw new Error('La clave debe tener al menos 6 caracteres');
-    const exists = (await DB.all('users')).some(u => u.username === username);
-    if (exists) throw new Error('Ese usuario ya existe');
-    const h = await hashSecret(secret);
-    return DB.put('users', { id: 'u_' + username, username, name: name || username, role, hash: h.hash, salt: h.salt, active: true });
-  },
-  async setSecret(userId, secret) {
-    if (!secret || secret.length < 6) throw new Error('La clave debe tener al menos 6 caracteres');
-    const u = await DB.get('users', userId);
-    const h = await hashSecret(secret);
-    u.hash = h.hash; u.salt = h.salt;
-    return DB.put('users', u);
-  },
-  async login(username, secret) {
-    username = (username || '').trim().toLowerCase();
-    const u = (await DB.all('users')).find(x => x.username === username && x.active !== false);
-    if (!u) throw new Error('Usuario o clave incorrectos');
-    const h = await hashSecret(secret, u.salt);
-    if (h.hash !== u.hash) throw new Error('Usuario o clave incorrectos');
-    this.user = { id: u.id, username: u.username, name: u.name, role: u.role };
-    sessionStorage.setItem('paseUCIN.session', JSON.stringify({ ...this.user, at: Date.now() }));
-    await logAudit('sesión', u.id, 'inicio de sesión', [], null);
-    return this.user;
-  },
-  async restoreSession() {
-    try {
-      const s = JSON.parse(sessionStorage.getItem('paseUCIN.session') || 'null');
-      if (!s) return null;
-      const u = await DB.get('users', s.id);
-      if (!u || u.active === false) return null;
-      this.user = { id: u.id, username: u.username, name: u.name, role: u.role };
-      return this.user;
-    } catch (e) { return null; }
-  },
-  logout() { this.user = null; sessionStorage.removeItem('paseUCIN.session'); },
+  user: null,   // { id: uid, username: email, name, role }
   can(what) {
     if (!this.user) return false;
     if (what === 'edit') return this.user.role === 'admin' || this.user.role === 'medico';
     if (what === 'admin') return this.user.role === 'admin';
-    return true;
+    return ['admin', 'medico', 'consulta'].includes(this.user.role);
   }
 };
 

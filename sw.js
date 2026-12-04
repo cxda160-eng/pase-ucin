@@ -1,7 +1,7 @@
 /* Pase UCIN — service worker: guarda la app (no los datos clínicos) para usarla sin conexión */
-const VERSION = 'pase-ucin-v1.3.3';
+const VERSION = 'pase-ucin-v2.0.0';
 const APP = ['./', './index.html', './manifest.webmanifest', './css/styles.css',
-  './js/db.js', './js/calc.js', './js/pase.js', './js/ui.js', './js/schemas.js', './js/app.js', './js/modules.js', './js/pwa.js',
+  './js/db.js', './js/calc.js', './js/pase.js', './js/ui.js', './js/schemas.js', './js/app.js', './js/sync.js', './js/cloud.js', './js/modules.js', './js/pwa.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 const CDN = ['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js',
@@ -21,7 +21,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin === 'https://cdnjs.cloudflare.com') {           // librerías: primero caché
+  if (url.origin === 'https://cdnjs.cloudflare.com' || (url.origin === 'https://www.gstatic.com' && url.pathname.startsWith('/firebasejs/'))) {           // librerías: primero caché
     e.respondWith(caches.match(req).then(r => r || fetch(req).then(res => { const cp = res.clone(); caches.open(VERSION).then(c => c.put(req, cp)); return res; })));
     return;
   }

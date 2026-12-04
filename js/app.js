@@ -3,47 +3,6 @@
    ========================================================================= */
 'use strict';
 
-/* ------------------------------ Arranque ------------------------------ */
-async function boot() {
-  try { await openDB(); } catch (e) { document.body.innerHTML = `<p style="padding:2rem">No se pudo abrir el almacenamiento local del navegador: ${h(e.message)}</p>`; return; }
-  await Settings.load();
-  if (await Auth.restoreSession()) startApp(); else showLogin();
-}
-
-async function showLogin() {
-  const first = !(await Auth.hasUsers());
-  document.body.className = 'login-mode';
-  $('#app').innerHTML = `<div class="login">
-    <div class="login-card">
-      <div class="brand big"><span class="logo">PU</span><div><b>Pase UCIN</b><small>Sistema de pase médico · Neonatología</small></div></div>
-      <h2>${first ? 'Configuración inicial: crear administrador' : 'Ingresar'}</h2>
-      <form id="lf">
-        ${first ? `<label>Nombre y apellido<input name="name" required></label>` : ''}
-        <label>Usuario<input name="u" autocomplete="username" required></label>
-        <label>Clave${first ? ' (mínimo 6 caracteres)' : ''}<input name="s" type="password" autocomplete="${first ? 'new-password' : 'current-password'}" required></label>
-        ${first ? `<label>Repetir clave<input name="s2" type="password" autocomplete="new-password" required></label>` : ''}
-        <button class="btn primary block">${first ? 'Crear y entrar' : 'Entrar'}</button>
-        <p class="err" id="lerr"></p>
-      </form>
-      <div class="notice">
-        <b>Almacenamiento local.</b> Los datos se guardan solo en este navegador y dispositivo. La autenticación es local y no reemplaza a un servidor seguro.
-        Hasta migrar a la versión con servidor, no cargue datos identificables de pacientes (use iniciales, cama o un código interno).
-      </div>
-    </div></div>`;
-  $('#lf').onsubmit = async (e) => {
-    e.preventDefault();
-    const f = e.target; $('#lerr').textContent = '';
-    try {
-      if (first) {
-        if (f.s.value !== f.s2.value) throw new Error('Las claves no coinciden');
-        await Auth.createUser({ username: f.u.value, name: f.name.value, role: 'admin', secret: f.s.value });
-      }
-      await Auth.login(f.u.value, f.s.value);
-      startApp();
-    } catch (err) { $('#lerr').textContent = err.message; }
-  };
-}
-
 let lastActivity = Date.now();
 function startApp() {
   document.body.className = Auth.can('edit') ? '' : 'ro';
@@ -53,7 +12,7 @@ function startApp() {
     <a class="brand" href="#/panel"><span class="logo">PU</span><div><b>Pase ${h(Settings.get().unitName)}</b><small id="refLabel"></small></div></a>
     <div class="search"><input id="q" placeholder="Buscar paciente, cama, HC o diagnóstico…" autocomplete="off"><div id="qres" class="qres"></div></div>
     <label class="refdate" title="Fecha de trabajo: los datos diarios se cargan y el pase se genera para esta fecha">Fecha<input type="date" id="refDate" value="${App.ref}"></label>
-    <div class="user"><span>${h(Auth.user.name)}<small>${h(ROLES[Auth.user.role])}</small></span><button class="btn sm" id="logout">Salir</button></div>
+    <div class="user"><span>${h(Auth.user.name)}<small>${h(ROLES[Auth.user.role])} · <i id="syncState" class="sync-state"></i></small></span><button class="btn sm" id="logout">Salir</button></div>
   </header>
   <nav class="side" id="side">
     <a href="#/panel" data-nav="panel">▦ Panel</a>
@@ -67,14 +26,14 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v1.3.3</small>
+    <small class="ver">v2.0.0</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
   $('#refDate').onchange = (e) => { App.ref = e.target.value || todayStr(); updateRefLabel(); route(); };
-  $('#logout').onclick = $('#logout2').onclick = (e) => { if (e) e.preventDefault(); Auth.logout(); location.hash = ''; showLogin(); };
+  $('#logout').onclick = $('#logout2').onclick = (e) => { if (e) e.preventDefault(); fullLogout(); };
   $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
-  setupSearch(); updateRefLabel();
+  setupSearch(); updateRefLabel(); Sync.status(navigator.onLine ? 'ok' : 'offline');
   ['click', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => lastActivity = Date.now(), { passive: true }));
   window.onhashchange = () => { App.section = null; $$('.modal-bg').forEach(m => m.remove()); route(); };
   route();
@@ -84,7 +43,7 @@ function updateRefLabel() { const l = $('#refLabel'); if (l) l.textContent = (Ap
 setInterval(() => {
   if (!Auth.user) return;
   const min = num(Settings.get().autoLockMin) || 15;
-  if (Date.now() - lastActivity > min * 60000) { Auth.logout(); $$('.modal-bg').forEach(m => m.remove()); showLogin(); toast('Sesión cerrada por inactividad', 'warn'); }
+  if (Date.now() - lastActivity > min * 60000) lockScreen();
 }, 30000);
 
 /* ------------------------------ Búsqueda ------------------------------ */
@@ -156,7 +115,7 @@ async function viewDashboard() {
   VIEW().innerHTML = `
   <div class="page-head"><h1>Panel UCIN</h1><span class="muted">${fmtD(App.ref, true)}</span>
     <div class="actions"><a class="btn primary" href="#/pase">⎙ Generar pase</a><a class="btn edit-only" href="#/paciente/nuevo">＋ Nuevo paciente</a></div></div>
-  ${!lb || diffDays(lb.slice(0, 10), todayStr()) > 3 ? `<div class="banner warn">Último respaldo: ${lb ? fmtStamp(lb) : 'nunca'}. Los datos están solo en este dispositivo: <a href="#/config">hacer un respaldo cifrado</a>.</div>` : ''}
+  ${Auth.can('admin') && (!lb || diffDays(lb.slice(0, 10), todayStr()) > 7) ? `<div class="banner info">Último respaldo propio: ${lb ? fmtStamp(lb) : 'nunca'}. El pase está en la nube, pero conviene <a href="#/config">descargar un respaldo cifrado</a> cada tanto.</div>` : ''}
   <div class="stats">
     ${card(pts.length, 'Internados', 'blue', 'all')}${card(crit.length, 'Críticos', 'red', 'crit')}${card(ventil.length, 'Ventilación invasiva', 'red', 'vent')}
     ${card(nonInv.length, 'Soporte no invasivo', 'amber', 'noinv')}${card(atb.length, 'Con antibióticos', 'blue', 'atb')}${card(cultP.length, 'Cultivos pendientes', 'amber', 'cult')}

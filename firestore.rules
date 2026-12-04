@@ -1,0 +1,51 @@
+rules_version = '2';
+// Reglas de seguridad del Pase UCIN
+// - Solo usuarios aprobados (rol consulta, medico o admin) leen el pase.
+// - Solo medico y admin modifican datos clínicos. La auditoría no se puede editar ni borrar.
+// - Los datos clínicos llegan cifrados desde el dispositivo (clave de la unidad).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function memberDoc() { return /databases/$(database)/documents/members/$(request.auth.uid); }
+    function isMember() { return signedIn() && exists(memberDoc()); }
+    function role() { return get(memberDoc()).data.role; }
+    function canRead() { return isMember() && role() in ['consulta', 'medico', 'admin']; }
+    function canWrite() { return isMember() && role() in ['medico', 'admin']; }
+    function isAdmin() { return isMember() && role() == 'admin'; }
+    function bootstrapPath() { return /databases/$(database)/documents/meta/bootstrap; }
+    function isBootstrapping() { return !exists(bootstrapPath()) && getAfter(bootstrapPath()).data.uid == request.auth.uid; }
+
+    // Configuración inicial (solo una vez) y datos de la clave de la unidad (sal + verificador, sin datos clínicos)
+    match /meta/bootstrap {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+    }
+    match /meta/crypto {
+      allow read: if signedIn();
+      allow create: if signedIn() && isBootstrapping();
+      allow update: if isAdmin();
+    }
+
+    // Usuarios: cada uno crea su ficha como "pendiente"; solo el administrador asigna roles
+    match /members/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid && (
+        request.resource.data.role == 'pendiente' ||
+        (request.resource.data.role == 'admin' && isBootstrapping()));
+      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid && request.resource.data.role == resource.data.role);
+      allow delete: if isAdmin();
+    }
+
+    // Auditoría: se agrega, nunca se modifica ni se borra
+    match /units/{unit}/audit/{id} {
+      allow read: if canRead();
+      allow create: if canRead();
+    }
+
+    // Datos clínicos (cifrados)
+    match /units/{unit}/{store}/{id} {
+      allow read: if canRead();
+      allow write: if canWrite() && store != 'audit';
+    }
+  }
+}

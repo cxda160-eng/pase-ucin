@@ -1,4 +1,7 @@
-# Pase UCIN v1.0: guía técnica y arquitectura
+# Pase UCIN v2.0: guía técnica y arquitectura
+
+> **Desde la v2.0 el pase es compartido:** Firebase Authentication (una cuenta por colega, aprobación y roles por el administrador) + Cloud Firestore (São Paulo) con **cifrado de extremo a extremo**. Cada registro se cifra en el dispositivo con AES-GCM 256 usando la *clave de la unidad* (PBKDF2-SHA256, 250.000 iteraciones); Firebase solo guarda texto cifrado. Las reglas de seguridad están en `firestore.rules`. Las secciones 1 y 5 de abajo describen la v1 (solo local) y quedan como referencia histórica.
+
 
 Aplicación web para el pase médico diario de la UCIN, con módulos de Alto y Bajo Riesgo Obstétrico y de Perinatología.
 

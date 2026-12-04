@@ -238,3 +238,9 @@ td.editable { cursor: pointer; } td.editable:hover { background: #eef6fd !import
 .al-group li::before { content: ''; position: absolute; left: 0; top: .55rem; width: 7px; height: 7px; border-radius: 50%; background: var(--sky); }
 .al-group li.al-alta::before { background: var(--red); } .al-group li.al-media::before { background: #f0a020; }
 .al-tipo { font-weight: 700; color: var(--navy2); font-size: .76rem; text-transform: uppercase; margin-right: .2rem; }
+
+.sync-state { font-style: normal; font-size: .68rem; } .sync-state.ok { color: #7ee2a8; } .sync-state.offline { color: #ffd27a; } .sync-state.error { color: #ff9c9c; }
+.sync-banner { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(1rem + var(--sab)); z-index: 150; background: var(--sky); color: #fff; border: 0; border-radius: 99px; padding: .6rem 1.1rem; font-weight: 700; box-shadow: 0 6px 18px rgba(0,0,0,.2); cursor: pointer; }
+.login-links { text-align: center; font-size: .85rem; margin: .4rem 0 .8rem; } .login.lock { position: fixed; inset: 0; z-index: 300; }
+.login-card .notice { margin-top: .6rem; } .login-card p { font-size: .9rem; }
+.brand.big div { display: block !important; }

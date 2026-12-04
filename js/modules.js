@@ -128,7 +128,10 @@ async function viewPeriForm(id) {
 /* ============================== CONFIGURACIÓN ============================== */
 async function viewConfig() {
   const S = structuredClone(Settings.get()), A = S.alerts, admin = Auth.can('admin');
-  const users = admin ? await DB.all('users') : [];
+  let users = [];
+  if (admin) { try { users = await Cloud.listMembers(); } catch (e) { toast(e.message, 'err'); } }
+  const RANK = { pendiente: 0, medico: 1, consulta: 2, admin: 3, inactivo: 4 };
+  users.sort((a, b) => (RANK[a.role] ?? 5) - (RANK[b.role] ?? 5) || (a.name || '').localeCompare(b.name || ''));
   const dis = admin ? '' : 'disabled';
   VIEW().innerHTML = `<div class="page-head"><h1>Configuración</h1></div>
   <div class="cols2">
@@ -155,19 +158,21 @@ async function viewConfig() {
    </div>
    <div>
     <div class="card"><h3>Respaldo cifrado</h3>
-      <p class="small">Los datos viven solo en este navegador. Si se borra el navegador o se pierde el equipo, se pierden. Haga respaldos frecuentes: el archivo se cifra con AES-256 y una contraseña que usted elige (no se puede recuperar si la olvida).</p>
+      <p class="small">El pase se guarda cifrado en la nube y se sincroniza entre dispositivos. Igual conviene descargar un respaldo propio de vez en cuando: el archivo se cifra con AES-256 y una contraseña que usted elige (no se puede recuperar si la olvida).</p>
       <p class="small">Último respaldo: <b>${S.lastBackup ? fmtStamp(S.lastBackup) : 'nunca'}</b></p>
       <div class="form-actions"><button class="btn primary" id="bExp">Descargar respaldo cifrado</button>${admin ? '<label class="btn">Restaurar respaldo<input type="file" id="bImp" accept=".pucin,.json" hidden></label>' : ''}</div>
     </div>
-    ${admin ? `<div class="card"><h3>Usuarios</h3><div class="table-wrap"><table class="tbl"><thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Estado</th><th></th></tr></thead><tbody>
-      ${users.map(u => `<tr><td>${h(u.username)}</td><td>${h(u.name)}</td><td>${h(ROLES[u.role])}</td><td>${u.active === false ? 'Inactivo' : 'Activo'}</td><td><button class="btn sm" data-uedit="${u.id}">Editar</button></td></tr>`).join('')}</tbody></table></div>
-      <div class="form-actions"><button class="btn" id="uAdd">+ Nuevo usuario</button></div>
-      <p class="muted small">Roles: Administrador (todo + usuarios), Médico (carga y edición), Consulta (solo lectura). En esta versión local los usuarios existen solo en este dispositivo.</p></div>
-    <div class="card"><h3>Datos</h3><div class="form-actions"><button class="btn" id="demo">Cargar pacientes de demostración</button><button class="btn danger" id="wipe">Borrar datos clínicos</button></div>
-      <p class="muted small">Los datos de demostración son ficticios (apellido "DEMO").</p></div>` : `<div class="card"><h3>Mi clave</h3><div class="form-actions"><button class="btn" id="myPass">Cambiar mi clave</button></div></div>`}
+    ${admin ? `<div class="card"><h3>Usuarios del pase ${users.some(u => u.role === 'pendiente') ? badge(users.filter(u => u.role === 'pendiente').length + ' pendiente(s)', 'amber') : ''}</h3>
+      <p class="small">Cada colega crea su cuenta desde la pantalla de ingreso ("Crear cuenta nueva") y aparece acá como <b>pendiente</b>. Asignale un rol para darle acceso y pasale en persona la <b>clave de la unidad</b>.</p>
+      <div class="table-wrap"><table class="tbl"><thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th></tr></thead><tbody>
+      ${users.map(u => `<tr><td>${h(u.name || '')}${u.uid === Auth.user.id ? ' <span class="badge muted">vos</span>' : ''}</td><td>${h(u.email || '')}</td>
+        <td><select data-role="${u.uid}" ${u.uid === Auth.user.id ? 'disabled' : ''}>${Object.entries(ROLES).map(([k, l]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
+      <p class="muted small">Administrador: todo + usuarios · Médico: carga y edita · Consulta: solo lectura · Inactivo: sin acceso.</p></div>` : ''}
+    <div class="card"><h3>Mi cuenta</h3><p class="small">${h(Auth.user.name)} · ${h(Auth.user.username)} · ${h(ROLES[Auth.user.role])}</p>
+      <div class="form-actions"><button class="btn" id="myPass">Cambiar mi contraseña</button></div></div>
     ${Auth.can('edit') ? `<div class="card"><h3>Importar pacientes</h3><p class="small">Agrega pacientes desde un archivo de importación (.json) sin borrar lo que ya está cargado. Si un paciente del archivo ya existe, se actualiza.</p>
       <div class="form-actions"><label class="btn primary">Elegir archivo de importación<input type="file" id="impFile" hidden></label></div></div>` : ''}
-    <div class="card"><h3>Acerca de</h3><p class="small"><b>Versión 1.3.3</b> · Pase UCIN — herramienta de organización y documentación. No toma decisiones clínicas, no completa datos faltantes y no interpreta resultados. Los valores calculados se identifican con <i class="fx">ƒ</i> y muestran su fórmula.</p></div>
+    <div class="card"><h3>Acerca de</h3><p class="small"><b>Versión 2.0.0</b> · Pase UCIN — herramienta de organización y documentación. No toma decisiones clínicas, no completa datos faltantes y no interpreta resultados. Los valores calculados se identifican con <i class="fx">ƒ</i> y muestran su fórmula.</p></div>
    </div></div>`;
 
   if (admin) $('#sSave').onclick = async () => {
@@ -188,8 +193,8 @@ async function viewConfig() {
   });
   const imp = $('#bImp'); if (imp) imp.onchange = async () => {
     const f = imp.files[0]; if (!f) return; const text = await f.text();
-    openModal('Restaurar respaldo', `<p class="small"><b>Atención:</b> se reemplazarán TODOS los datos de este dispositivo (incluidos usuarios) por los del respaldo.</p><div class="grid"><div class="fld w3"><label>Contraseña del respaldo</label><input type="password" id="rp"></div></div>`, {
-      saveLabel: 'Restaurar', onSave: async (m) => { const dump = await decryptJSON(text, $('#rp', m).value); await DB.restore(dump); await Settings.load(); toast('Respaldo restaurado'); Auth.logout(); showLogin(); }
+    openModal('Restaurar respaldo', `<p class="small"><b>Atención:</b> se reemplazarán TODOS los datos del pase compartido (para todos los colegas) por los del respaldo.</p><div class="grid"><div class="fld w3"><label>Contraseña del respaldo</label><input type="password" id="rp"></div></div>`, {
+      saveLabel: 'Restaurar', onSave: async (m) => { const dump = await decryptJSON(text, $('#rp', m).value); await DB.restore(dump); await Settings.load(); toast('Respaldo restaurado y subido al pase compartido'); location.hash = '#/panel'; }
     });
     imp.value = '';
   };
@@ -207,31 +212,16 @@ async function viewConfig() {
     } catch (err) { toast(err.message, 'err'); }
     impF.value = '';
   };
-  const userForm = (u) => openModal(u ? 'Editar usuario' : 'Nuevo usuario', `<div class="grid">
-      <div class="fld"><label>Usuario</label><input id="uu" value="${h(u ? u.username : '')}" ${u ? 'disabled' : ''}></div>
-      <div class="fld w2"><label>Nombre</label><input id="un" value="${h(u ? u.name : '')}"></div>
-      <div class="fld"><label>Rol</label><select id="ur">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}" ${u && u.role === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-      <div class="fld"><label>Estado</label><select id="ua"><option value="1">Activo</option><option value="0" ${u && u.active === false ? 'selected' : ''}>Inactivo</option></select></div>
-      <div class="fld"><label>${u ? 'Nueva clave (opcional)' : 'Clave'}</label><input id="us" type="password" autocomplete="new-password"></div></div>`, {
-    onSave: async (m) => {
-      if (!u) { await Auth.createUser({ username: $('#uu', m).value, name: $('#un', m).value, role: $('#ur', m).value, secret: $('#us', m).value }); }
-      else {
-        const cur = await DB.get('users', u.id);
-        if (cur.id === Auth.user.id && ($('#ur', m).value !== 'admin' || $('#ua', m).value === '0')) throw new Error('No puede quitarse a sí mismo el rol de administrador ni desactivarse');
-        cur.name = $('#un', m).value; cur.role = $('#ur', m).value; cur.active = $('#ua', m).value === '1'; await DB.put('users', cur);
-        if ($('#us', m).value) await Auth.setSecret(u.id, $('#us', m).value);
-      }
-      toast('Usuario guardado'); viewConfig();
-    }
+  $$('[data-role]').forEach(sel => sel.onchange = async () => {
+    const u = users.find(x => x.uid === sel.dataset.role);
+    if (!await confirmBox(`¿Cambiar el rol de ${u.name || u.email} a "${ROLES[sel.value]}"?`)) { sel.value = u.role; return; }
+    try { await Cloud.updateMember(u.uid, { role: sel.value }); u.role = sel.value; await logAudit('usuarios', u.uid, 'cambio de rol', [{ campo: u.email, antes: '', despues: ROLES[sel.value] }], null); toast('Rol actualizado'); }
+    catch (e) { toast(e.message, 'err'); sel.value = u.role; }
   });
-  if (admin) {
-    $('#uAdd').onclick = () => userForm(null);
-    $$('[data-uedit]').forEach(b => b.onclick = () => userForm(users.find(u => u.id === b.dataset.uedit)));
-    $('#demo').onclick = async () => { if (!await confirmBox('¿Agregar 4 pacientes ficticios de demostración, 1 obstétrica y 1 seguimiento perinatal?')) return; await loadDemo(); toast('Datos de demostración cargados'); location.hash = '#/panel'; };
-    $('#wipe').onclick = async () => { if (prompt('Se borrarán todos los pacientes y registros clínicos de este dispositivo (se conservan usuarios, configuración y auditoría). Escriba BORRAR para confirmar.') !== 'BORRAR') return; await DB.wipeClinical(); toast('Datos clínicos borrados'); location.hash = '#/panel'; };
-  } else {
-    $('#myPass').onclick = () => openModal('Cambiar mi clave', `<div class="grid"><div class="fld w3"><label>Nueva clave (mín. 6)</label><input type="password" id="np" autocomplete="new-password"></div></div>`, { onSave: async (m) => { await Auth.setSecret(Auth.user.id, $('#np', m).value); toast('Clave actualizada'); } });
-  }
+  $('#myPass').onclick = async () => {
+    if (!await confirmBox(`Te vamos a enviar un correo a ${Auth.user.username} para elegir una contraseña nueva. ¿Continuar?`)) return;
+    try { await Cloud.resetPassword(Auth.user.username); toast('Correo enviado'); } catch (e) { toast(e.message, 'err'); }
+  };
 }
 
 /* ============================== DEMO ============================== */
