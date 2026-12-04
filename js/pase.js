@@ -138,7 +138,7 @@ function buildPaseRow(ctx, pt) {
   if (ed || eg) push(2, L(`${ed ? ed.v : '?'}/${eg ? eg.txt.replace(' sem', '').replace('+', '.') : '?'}`, { c: true, f: [ed && ed.f, eg && eg.f].filter(Boolean).join(' | '), b: true }));
   if (d) {
     const so = sMark(d), pv = Calc.pesoVar(d, prevWeighed(ctx, pt.id, d.date)), vp = Calc.vsPN(pt, d);
-    push(2, has(pt.pesoNac) ? L(`PN: ${pt.pesoNac} g`) : SD('PN: '),
+    push(2, has(pt.pesoNac) ? L(`PN: ${pt.pesoNac} g`) : SD('PN: '), (has(pt.tallaNac) || has(pt.pcNac)) ? L(`Al nacer: T ${pt.tallaNac ?? 's/d'} cm · PC ${pt.pcNac ?? 's/d'} cm`) : null,
       has(d.peso) ? L(`P: ${d.peso} g`, so) : SD('P: '),
       pv ? L(`Var. día ant.: ${signed(pv.v, 0)} g`, { c: true, f: pv.f }) : null,
       vp ? L(`${vp.v < 0 ? 'Descenso' : 'Variación'} vs PN: ${signed(vp.v)} %`, { c: true, f: vp.f }) : null,

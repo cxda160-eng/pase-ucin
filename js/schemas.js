@@ -10,7 +10,7 @@ const F_PATIENT = [
   { k: 'apellido', l: 'Apellido', req: true }, { k: 'nombre', l: 'Nombre', ph: 'o "RN de …"' }, { k: 'gemelar', l: 'Gemelar', ph: 'Gemelar I / II' },
   { k: 'hc', l: 'Historia clínica (HC)' }, { k: 'his', l: 'HIS' }, { k: 'dni', l: 'DNI del RN' },
   { k: 'fnac', l: 'Fecha de nacimiento', t: 'date' }, { k: 'hnac', l: 'Hora de nacimiento', t: 'time' }, { k: 'sexo', l: 'Sexo', t: 'sel', o: ['Masculino', 'Femenino', 'Indeterminado'] },
-  { k: 'egNacTxt', l: 'EG al nacer', u: 'semanas+días', ph: '26+4' }, { k: 'pesoNac', l: 'Peso al nacer', t: 'num', u: 'g' },
+  { k: 'egNacTxt', l: 'EG al nacer', u: 'semanas+días', ph: '26+4' }, { k: 'pesoNac', l: 'Peso al nacer', t: 'num', u: 'g' }, { k: 'tallaNac', l: 'Talla al nacer', t: 'num', u: 'cm' }, { k: 'pcNac', l: 'Perímetro cefálico al nacer', t: 'num', u: 'cm' },
   { k: 'ballard', l: 'EG por Ballard', ph: 'ej. 27 semanas' }, { k: 'grupoRN', l: 'Grupo y factor RN', t: 'sel', o: CAT.grupoFactor }, { k: 'grupoMat', l: 'Grupo y factor materno', t: 'sel', o: CAT.grupoFactor },
   { k: 'pcd', l: 'PCD (Coombs directa)', t: 'sel', o: ['Negativa', 'Positiva', 'No realizada'] }, { k: 'fechaIngreso', l: 'Fecha de ingreso', t: 'date' },
   { sec: 'Madre' },

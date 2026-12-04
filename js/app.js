@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.2.2</small>
+    <small class="ver">v2.2.3</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -345,7 +345,7 @@ async function tabBalance(pt, T, ctx) {
   const prev = prevWeighed(ctx, pt.id, App.ref);
   const wc = weightCourse(ctx, pt, App.ref);
   T.innerHTML = `<div class="card">${dayBar(pt, 'Datos')}<div class="form-actions edit-only" style="margin:0 0 .8rem"><button type="button" class="btn primary" onclick="openBalanceCalc('${pt.id}')">⚖ Calcular balance (ingresos y egresos)</button></div>
-    <form id="pnf" class="pn-box"><div class="grid">${fieldHTML({ k: 'pesoNac', l: 'Peso de nacimiento (PN)', t: 'num', u: 'g' }, pt.pesoNac, !Auth.can('edit'))}<div class="fld edit-only"><label>&nbsp;</label><button class="btn">Guardar PN</button></div></div></form>
+    <form id="pnf" class="pn-box"><h4 class="sec" style="margin-top:0">Antropometría al nacer</h4><div class="grid">${PN_DEFS.map(f => fieldHTML(f, pt[f.k], !Auth.can('edit'))).join('')}<div class="fld edit-only"><label>&nbsp;</label><button class="btn">Guardar datos al nacer</button></div></div></form>
     <h4 class="sec">Evolución respecto del peso de nacimiento</h4>
     <div class="calcs">${calcHTML('Diferencia con el PN', Calc.vsPN(pt, d), 'PN, fecha de nacimiento y peso del día')}${calcHTML('Velocidad desde el nacimiento', Calc.velPN(pt, d), 'PN y peso del día')}
       ${wc && wc.nadir ? calcHTML('Descenso máximo (nadir)', wc.nadir) : ''}${wc && wc.recup ? calcHTML('Recuperación del PN', wc.recup) : ''}</div>
@@ -354,7 +354,7 @@ async function tabBalance(pt, T, ctx) {
     <div class="calcs">${calcHTML('Variación de peso', Calc.pesoVar(d, prev), prev ? '' : 'no hay peso previo cargado')}${calcHTML('Balance', Calc.balance(d), 'ingresos y egresos')}${calcHTML('Balance por kg', Calc.balanceKg(d), 'balance y peso')}
       ${calcHTML('Relación E/I', Calc.relEI(d), 'ingresos y egresos')}${calcHTML('RD (ritmo diurético)', Calc.diuresis(d), 'diuresis, horas y peso')}${calcHTML('Incremento ponderal', Calc.incPond(d, weekAgoWeighed(ctx, pt.id, App.ref)), 'peso de hoy y de ≥2 días antes')}${calcHTML('Ingreso hídrico real', Calc.ingresoKg(d), 'ingresos y peso')}</div>
     ${formHTML(F_BALANCE, d)}<div class="form-actions edit-only"><button class="btn primary">Guardar día</button></div></form></div>`;
-  $('#pnf').onsubmit = async (e) => { e.preventDefault(); try { const v = readForm($('#pnf'), [{ k: 'pesoNac', l: 'Peso de nacimiento', t: 'num' }]); const cur = await DB.get('patients', pt.id); cur.pesoNac = v.pesoNac; await DB.put('patients', cur); toast('PN guardado'); route(); } catch (err) { toast(err.message, 'err'); } };
+  $('#pnf').onsubmit = async (e) => { e.preventDefault(); try { const v = readForm($('#pnf'), PN_DEFS); const cur = await DB.get('patients', pt.id); PN_DEFS.forEach(f => { cur[f.k] = v[f.k]; }); await DB.put('patients', cur); toast('Datos al nacer guardados'); route(); } catch (err) { toast(err.message, 'err'); } };
   $('#bf').onsubmit = async (e) => { e.preventDefault(); try { await saveDaily(pt.id, App.ref, readForm(T, F_BALANCE)); toast('Guardado'); route(); } catch (err) { toast(err.message, 'err'); } };
 }
 
@@ -856,3 +856,5 @@ async function desglosarLabsTexto() {
   }
   return { rec: labs.length, out };
 }
+
+const PN_DEFS = [{ k: 'pesoNac', l: 'Peso de nacimiento (PN)', t: 'num', u: 'g' }, { k: 'tallaNac', l: 'Talla al nacer', t: 'num', u: 'cm' }, { k: 'pcNac', l: 'Perímetro cefálico al nacer', t: 'num', u: 'cm' }];
