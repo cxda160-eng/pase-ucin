@@ -8,6 +8,7 @@ function startApp() {
   document.body.className = Auth.can('edit') ? '' : 'ro';
   $('#app').innerHTML = `
   <header class="top">
+    <button class="icon-btn back-btn" id="backBtn" aria-label="Volver a la página anterior" title="Volver">←</button>
     <button class="icon-btn menu-btn" id="menuBtn" aria-label="Menú">☰</button>
     <a class="brand" href="#/panel"><span class="logo">PU</span><div><b>Pase ${h(Settings.get().unitName)}</b><small id="refLabel"></small></div></a>
     <div class="search"><input id="q" placeholder="Buscar paciente, cama, HC o diagnóstico…" autocomplete="off"><div id="qres" class="qres"></div></div>
@@ -26,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.1.0</small>
+    <small class="ver">v2.1.1</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -35,7 +36,13 @@ function startApp() {
   $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
   setupSearch(); updateRefLabel(); Sync.status(navigator.onLine ? 'ok' : 'offline');
   ['click', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => lastActivity = Date.now(), { passive: true }));
-  window.onhashchange = () => { App.section = null; $$('.modal-bg').forEach(m => m.remove()); route(); };
+  App.navDepth = 0;
+  window.onhashchange = () => { App.section = null; $$('.modal-bg').forEach(m => m.remove()); if (App.goingBack) App.goingBack = false; else App.navDepth++; route(); };
+  $('#backBtn').onclick = () => {
+    const open = $$('.modal-bg'); if (open.length) { const m = open[open.length - 1]; m._close ? m._close() : m.remove(); return; }
+    if (App.navDepth > 0) { App.navDepth--; App.goingBack = true; history.back(); }
+    else location.hash = '#/panel';
+  };
   route();
 }
 function updateRefLabel() { const l = $('#refLabel'); if (l) l.textContent = (App.ref === todayStr() ? 'Hoy ' : 'Fecha de trabajo ') + fmtD(App.ref, true); }
@@ -85,6 +92,7 @@ async function route() {
     const m = hash.match(re);
     if (m) {
       $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === nav));
+      const bb = $('#backBtn'); if (bb) bb.style.visibility = (hash === '#/panel' || hash === '#/' || hash === '#' || hash === '') && !$('.modal-bg') ? 'hidden' : 'visible';
       try { await fn(m); } catch (e) { console.error(e); $('#view').innerHTML = `<div class="card err">Error: ${h(e.message)}</div>`; }
       await refreshSection();
       window.scrollTo(0, 0);

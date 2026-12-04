@@ -253,3 +253,6 @@ td.editable { cursor: pointer; } td.editable:hover { background: #eef6fd !import
 .ch-trend { stroke: var(--sky); stroke-width: 2; stroke-dasharray: 6 4; } .ch-bar { fill: #7cc0ea; } .ch-bar.neg { fill: #f0a6a6; }
 .leg-trend { display: inline-block; width: 18px; border-top: 2px dashed var(--sky); vertical-align: middle; margin-right: .2rem; }
 .wtbl td, .wtbl th { text-align: center; } @media print { .charts { break-inside: avoid; } }
+
+.back-btn { font-size: 1.45rem; font-weight: 700; line-height: 1; padding: .2rem .45rem; border-radius: 8px; color: #fff; }
+.back-btn:hover, .back-btn:active { background: rgba(255,255,255,.15); }
