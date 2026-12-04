@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.3.2</small>
+    <small class="ver">v2.3.3</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -351,7 +351,7 @@ async function tabBalance(pt, T, ctx) {
       ${wc && wc.nadir ? calcHTML('Descenso máximo (nadir)', wc.nadir) : ''}${wc && wc.recup ? calcHTML('Recuperación del PN', wc.recup) : ''}</div>
     <h4 class="sec">Progresión de peso y crecimiento ponderal</h4>${weightProgressHTML(pt, ctx)}
     <h4 class="sec">Peso y balance del día</h4><form id="bf">
-    <p class="muted small">Cargá el peso y el volumen total de ingresos y egresos de las 24 h en ml. La app calcula ml/kg/día, E/I y RD.</p>
+    <p class="muted small">Cargá el peso y el volumen total de ingresos y egresos de las 24 h en ml. La app calcula ml/kg/día, E/I y RD. Las catarsis se registran aparte (no se suman a los egresos).</p>
     ${formHTML(F_BALANCE, balView(d))}
     <div class="calcs">${calcHTML('Variación de peso', Calc.pesoVar(d, prev), prev ? '' : 'no hay peso previo cargado')}${calcHTML('Ingresos', Calc.ingKg(d), 'ingresos y peso')}${calcHTML('Egresos', Calc.egrKg(d), 'egresos y peso')}
       ${calcHTML('Relación E/I', Calc.relEI(d), 'ingresos y egresos')}${calcHTML('RD (ritmo diurético)', Calc.rd(d), 'egresos y peso')}</div><div class="form-actions edit-only"><button class="btn primary">Guardar día</button></div></form></div>`;
@@ -578,8 +578,8 @@ async function tabHist(pt, T, ctx) {
   const aud = (await DB.all('audit')).filter(a => a.patientId === pt.id && a.entity === 'patients' && a.changes && a.changes.some(c => /^dx/.test(c.campo))).sort((a, b) => b.ts.localeCompare(a.ts));
   const meds = list(ctx, 'meds', pt.id).slice().sort((a, b) => (b.inicio || '').localeCompare(a.inicio || ''));
   T.innerHTML = `<div class="card"><div class="list-head"><h4>Evolución diaria</h4><a class="btn sm" href="#/comparar/${pt.id}">⇄ Comparar dos fechas</a></div>
-    ${ds.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Peso</th><th>Var. ƒ</th><th>I ƒ</th><th>E ƒ</th><th>E/I ƒ</th><th>RD ƒ</th><th>Soporte</th><th>FiO2</th><th>PEEP/MAP</th><th>Vol total ƒ</th><th>Kcal</th><th>Prot</th></tr></thead><tbody>
-    ${ds.map(d => { const pv = prevWeighed(ctx, pt.id, d.date), r = d.resp || {}, n = d.nut || {}; const c = (x) => x ? `<span class="calcv" title="${h(x.f)}">${h(x.txt)}</span>` : ''; return `<tr><td>${fmtD(d.date, true)}</td><td>${d.peso ?? ''}</td><td>${c(Calc.pesoVar(d, pv))}</td><td>${c(Calc.ingKg(d))}</td><td>${c(Calc.egrKg(d))}</td><td>${c(Calc.relEI(d))}</td><td>${c(Calc.rd(d))}</td><td>${h(r.soporte || '')}</td><td>${r.fio2 ?? ''}</td><td>${[r.peep, r.map].filter(has).join(' / ')}</td><td>${c(Calc.volTotal(n))}</td><td>${n.kcal ?? ''}</td><td>${n.prot ?? ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="empty-msg">Sin registros diarios.</p>'}</div>
+    ${ds.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Peso</th><th>Var. ƒ</th><th>I ƒ</th><th>E ƒ</th><th>E/I ƒ</th><th>RD ƒ</th><th>Cx</th><th>Soporte</th><th>FiO2</th><th>PEEP/MAP</th><th>Vol total ƒ</th><th>Kcal</th><th>Prot</th></tr></thead><tbody>
+    ${ds.map(d => { const pv = prevWeighed(ctx, pt.id, d.date), r = d.resp || {}, n = d.nut || {}; const c = (x) => x ? `<span class="calcv" title="${h(x.f)}">${h(x.txt)}</span>` : ''; return `<tr><td>${fmtD(d.date, true)}</td><td>${d.peso ?? ''}</td><td>${c(Calc.pesoVar(d, pv))}</td><td>${c(Calc.ingKg(d))}</td><td>${c(Calc.egrKg(d))}</td><td>${c(Calc.relEI(d))}</td><td>${c(Calc.rd(d))}</td><td>${h(d.catarsis ?? '')}</td><td>${h(r.soporte || '')}</td><td>${r.fio2 ?? ''}</td><td>${[r.peep, r.map].filter(has).join(' / ')}</td><td>${c(Calc.volTotal(n))}</td><td>${n.kcal ?? ''}</td><td>${n.prot ?? ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="empty-msg">Sin registros diarios.</p>'}</div>
     <div class="cols2"><div class="card"><h4>Cambios de diagnósticos</h4>${aud.length ? `<ul class="plain">${aud.map(a => `<li><small>${fmtStamp(a.ts)} · ${h(a.userName || a.user)}</small>${a.changes.filter(c => /^dx/.test(c.campo)).map(c => `<div class="sub"><b>${c.campo === 'dxPrincipales' ? 'Principales' : 'Secundarios'}:</b> ${h(c.despues)} <span class="muted">(antes: ${h(c.antes)})</span></div>`).join('')}</li>`).join('')}</ul>` : '<p class="empty-msg">Sin cambios registrados.</p>'}</div>
     <div class="card" id="histLabs"></div><div class="card" id="histGases"></div>
     <div class="card"><h4>Historial de tratamientos</h4>${meds.length ? `<ul class="plain">${meds.map(m => `<li><b>${h(m.nombre)}</b> ${badge(m.estado, m.estado === 'Activo' ? 'green' : 'muted')} <small>${m.inicio ? fmtD(m.inicio, true) : '?'} → ${m.fechaSuspension ? fmtD(m.fechaSuspension, true) : m.fin ? fmtD(m.fin, true) : '…'}</small></li>`).join('')}</ul>` : '<p class="empty-msg">Sin tratamientos.</p>'}</div></div>`;
@@ -604,7 +604,7 @@ async function viewCompare(pid) {
       const labDay = (k) => { const l = list(ctx, 'labs', id).filter(x => x.tipo === 'lab' && x.dt.slice(0, 10) <= date && has(x.v[k])).sort((a, b) => b.dt.localeCompare(a.dt))[0]; return l ? { v: l.v[k], dt: l.dt } : null; };
       const gas = list(ctx, 'labs', id).filter(x => x.tipo === 'gas' && x.dt.slice(0, 10) <= date).sort((a, b) => b.dt.localeCompare(a.dt))[0];
       const rows = [
-        ['EG corregida ƒ', (Calc.egCorr(pt, date) || {}).txt], ['Peso (g)', d.peso], ['Ingresos (ml/kg/día) ƒ', Calc.ingKg(d) ? Math.round(Calc.ingKg(d).v) : null], ['Egresos (ml/kg/día) ƒ', Calc.egrKg(d) ? Math.round(Calc.egrKg(d).v) : null], ['E/I ƒ', Calc.relEI(d) ? r2(Calc.relEI(d).v) : null], ['RD (ml/kg/h) ƒ', Calc.rd(d) ? r1(Calc.rd(d).v) : null],
+        ['EG corregida ƒ', (Calc.egCorr(pt, date) || {}).txt], ['Peso (g)', d.peso], ['Ingresos (ml/kg/día) ƒ', Calc.ingKg(d) ? Math.round(Calc.ingKg(d).v) : null], ['Egresos (ml/kg/día) ƒ', Calc.egrKg(d) ? Math.round(Calc.egrKg(d).v) : null], ['E/I ƒ', Calc.relEI(d) ? r2(Calc.relEI(d).v) : null], ['RD (ml/kg/h) ƒ', Calc.rd(d) ? r1(Calc.rd(d).v) : null], ['Catarsis', d.catarsis ?? null],
         ['Soporte', r.soporte], ['FiO2 (%)', r.fio2], ['PEEP', r.peep], ['PIP', r.pip], ['MAP', r.map],
         ['Vol total (ml/kg/d) ƒ', (Calc.volTotal(n) || {}).v], ['Kcal/kg/d', n.kcal], ['Prot g/kg/d', n.prot], ['GIR ƒ', Calc.gir(n) ? r2(Calc.gir(n).v) : null]
       ];

@@ -36,7 +36,8 @@ const F_EGRESO = [
 
 const F_BALANCE = [
   { k: 'peso', l: 'Peso del día', t: 'num', u: 'g' },
-  { k: 'ingresos', l: 'Ingresos totales', t: 'num', u: 'ml (24 h)' }, { k: 'egresos', l: 'Egresos totales', t: 'num', u: 'ml (24 h)' }
+  { k: 'ingresos', l: 'Ingresos totales', t: 'num', u: 'ml (24 h)' }, { k: 'egresos', l: 'Egresos totales', t: 'num', u: 'ml (24 h)' },
+  { k: 'catarsis', l: 'Catarsis', t: 'text', u: 'n° en 24 h', ph: 'Ej.: 3, o 2 (1 meconial)' }
 ];
 
 const F_NUT = [

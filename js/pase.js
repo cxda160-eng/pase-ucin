@@ -300,13 +300,13 @@ function exportPaseExcel(rows, meta, ctx) {
   ws['!cols'] = PASE_COLS.map(() => ({ wch: 36 }));
   XLSX.utils.book_append_sheet(wb, ws, 'Pase');
 
-  const dataHead = ['Cama', 'Paciente', 'HC', 'Complejidad', 'EG nac (sem)', 'EG nac (días)', 'EG corregida', 'Edad (días)', 'Día internación', 'PN (g)', 'Peso día (g)', 'Fecha peso', 'Ingresos (ml)', 'Egresos (ml)', 'Ingresos ml/kg/d [calc]', 'Egresos ml/kg/d [calc]', 'E/I [calc]', 'RD ml/kg/h [calc]', 'Soporte', 'FiO2', 'PEEP', 'MAP', 'Vol total ml/kg/d [calc]', 'Kcal/kg/d', 'Prot g/kg/d', 'GIR [calc]', 'Dx principales'];
+  const dataHead = ['Cama', 'Paciente', 'HC', 'Complejidad', 'EG nac (sem)', 'EG nac (días)', 'EG corregida', 'Edad (días)', 'Día internación', 'PN (g)', 'Peso día (g)', 'Fecha peso', 'Ingresos (ml)', 'Egresos (ml)', 'Ingresos ml/kg/d [calc]', 'Egresos ml/kg/d [calc]', 'E/I [calc]', 'RD ml/kg/h [calc]', 'Catarsis', 'Soporte', 'FiO2', 'PEEP', 'MAP', 'Vol total ml/kg/d [calc]', 'Kcal/kg/d', 'Prot g/kg/d', 'GIR [calc]', 'Dx principales'];
   const data = rows.map(({ pt }) => {
     const { d } = dailyFor(ctx, pt.id, ctx.ref), rd = latestRespDaily(ctx, pt.id, ctx.ref), r = rd ? rd.resp : {}, n = (d && d.nut) || {};
     const v = (c) => c ? r2(c.v) : '';
     return [pt.cama, ptName(pt), pt.hc, pt.complejidad, num(pt.egNacSem), num(pt.egNacDias), (Calc.egCorr(pt, ctx.ref) || {}).txt || '', (Calc.edad(pt, ctx.ref) || {}).v ?? '',
       (Calc.dayN(pt.fechaIngreso, ctx.ref) || {}).v ?? '', num(pt.pesoNac), num(d && d.peso), d ? d.date : '', (Calc._vol(d, 'ingresos') || {}).ml ?? '', (Calc._vol(d, 'egresos') || {}).ml ?? '',
-      v(Calc.ingKg(d)), v(Calc.egrKg(d)), v(Calc.relEI(d)), v(Calc.rd(d)), r.soporte || '', num(r.fio2), num(r.peep), num(r.map), v(Calc.volTotal(n)), num(n.kcal), num(n.prot), v(Calc.gir(n)), pt.dxPrincipales || ''];
+      v(Calc.ingKg(d)), v(Calc.egrKg(d)), v(Calc.relEI(d)), v(Calc.rd(d)), (d && d.catarsis) ?? '', r.soporte || '', num(r.fio2), num(r.peep), num(r.map), v(Calc.volTotal(n)), num(n.kcal), num(n.prot), v(Calc.gir(n)), pt.dxPrincipales || ''];
   });
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([dataHead, ...data]), 'Datos');
 
@@ -329,5 +329,5 @@ function exportSimpleExcel(name, head, rows) {
 function balLines(d, so) {
   const vi = Calc._vol(d, 'ingresos'), ve = Calc._vol(d, 'egresos'), ik = Calc.ingKg(d), ek = Calc.egrKg(d), rd = Calc.rd(d);
   const io = (lbl, v, k) => !v ? SD(lbl + ': ') : L(`${lbl}: ${v.ml !== null ? Math.round(v.ml) + ' ml' : ''}${k ? (v.ml !== null ? ' · ' : '') + k.txt : ''}`, Object.assign(k ? { c: true, f: k.f } : {}, so));
-  return [io('I', vi, ik), io('E', ve, ek), C('E/I: ', Calc.relEI(d)), rd ? C('RD: ', rd) : has(d.rd) ? L(`RD: ${d.rd}`, so) : SD('RD: ')];
+  return [io('I', vi, ik), io('E', ve, ek), C('E/I: ', Calc.relEI(d)), rd ? C('RD: ', rd) : has(d.rd) ? L(`RD: ${d.rd}`, so) : SD('RD: '), has(d && d.catarsis) ? L(`Cx: ${d.catarsis}`, so) : SD('Cx: ')];
 }
