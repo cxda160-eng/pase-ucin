@@ -77,7 +77,7 @@ const RESP_PARAMS = {
   'CPAP': [['peep', 'PEEP', 'cmH2O'], ['fio2', 'FiO2', '%'], ['interfaz', 'Interfaz', '', 'text'], ['detalle', 'Detalle (AC, con soporte…)', '', 'text']],
   'VNI': [['modalidad', 'Modalidad', '', 'select', CAT.modVNI], ['pip', 'PIP', 'cmH2O'], ['peep', 'PEEP', 'cmH2O'], ['fr', 'FR prog.', 'rpm'], ['ti', 'Ti', 's'], ['fio2', 'FiO2', '%']],
   'VMI': [['modalidad', 'Modalidad', '', 'select', CAT.modVMI], ['pip', 'PIP', 'cmH2O'], ['peep', 'PEEP', 'cmH2O'], ['fr', 'FR prog.', 'rpm'], ['ti', 'Ti', 's'], ['ps', 'PS', 'cmH2O'], ['vt', 'VT', 'ml/kg'], ['map', 'MAP', 'cmH2O'], ['fio2', 'FiO2', '%']],
-  'VAFO': [['map', 'MAP', 'cmH2O'], ['amp', 'DP / amplitud', 'cmH2O'], ['hz', 'Frecuencia', 'Hz'], ['ie', 'I:E / Ti%', '', 'text'], ['vthf', 'VThf (VT)', 'ml/kg'], ['dco2', 'DCO2', ''], ['fio2', 'FiO2', '%']],
+  'VAFO': [['map', 'MAP', 'cmH2O'], ['amp', 'DP / amplitud', 'cmH2O', 'text'], ['hz', 'Frecuencia', 'Hz'], ['ie', 'I:E / Ti%', '', 'text'], ['vthf', 'VThf (VT)', 'ml/kg', 'text'], ['dco2', 'DCO2', ''], ['fio2', 'FiO2', '%']],
   'Otro': [['detalle', 'Detalle', '', 'text'], ['fio2', 'FiO2', '%']]
 };
 

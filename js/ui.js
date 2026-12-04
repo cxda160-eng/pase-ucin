@@ -10,9 +10,10 @@ const App = { ref: todayStr() };
 
 function toast(msg, kind = 'ok') {
   const t = document.createElement('div');
-  t.className = 'toast ' + kind; t.textContent = msg;
+  t.className = 'toast ' + kind; t.textContent = msg || (kind === 'err' ? 'No se pudo guardar. Revisá los campos marcados en rojo.' : '');
   $('#toasts').appendChild(t);
-  setTimeout(() => t.classList.add('out'), 3200); setTimeout(() => t.remove(), 3700);
+  const ms = kind === 'err' ? 6500 : 3200; t.onclick = () => t.remove();
+  setTimeout(() => t.classList.add('out'), ms); setTimeout(() => t.remove(), ms + 500);
 }
 
 /* ------------------------------ Modales ------------------------------ */
@@ -64,7 +65,14 @@ function fieldHTML(d, val, ro) {
 function formHTML(defs, obj = {}, ro = !Auth.can('edit')) {
   return `<div class="grid">${defs.map(d => d.sec ? `<h4 class="sec w3">${h(d.sec)}</h4>` : fieldHTML(d, obj[d.k], ro)).join('')}</div>`;
 }
+function markBad(el, msg) {
+  el.classList.add('bad'); const f = el.closest('.fld');
+  if (f && !f.querySelector('.bad-msg')) f.insertAdjacentHTML('beforeend', `<small class="bad-msg">${h(msg)}</small>`);
+  el.addEventListener('input', () => { el.classList.remove('bad'); f && f.querySelector('.bad-msg') && f.querySelector('.bad-msg').remove(); }, { once: true });
+  try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+}
 function readForm(root, defs) {
+  $$('.bad', root).forEach(x => x.classList.remove('bad')); $$('.bad-msg', root).forEach(x => x.remove());
   const out = {};
   defs.filter(d => d.k).forEach(d => {
     if (d.t === 'checks') { out[d.k] = $$(`input[name="${d.k}"]:checked`, root).map(x => x.value); return; }
@@ -73,11 +81,11 @@ function readForm(root, defs) {
     if (d.t === 'num') {
       if (v === '') { out[d.k] = null; return; }
       const n = num(v);
-      if (n === null) throw new Error(`"${d.l}": valor numérico no válido (${v})`);
+      if (n === null) { markBad(el, 'Solo números (ej.: 12,5)'); throw new Error(`"${d.l}": debe ser un número. Ahora dice "${v}"`); }
       out[d.k] = n;
     } else out[d.k] = v === '' ? null : v;
   });
-  defs.filter(d => d.req).forEach(d => { if (!has(out[d.k])) throw new Error(`Falta completar: ${d.l}`); });
+  defs.filter(d => d.req).forEach(d => { if (!has(out[d.k])) { const el = $(`[name="${d.k}"]`, root); if (el) markBad(el, 'Obligatorio'); throw new Error(`Falta completar: ${d.l}`); } });
   return out;
 }
 
