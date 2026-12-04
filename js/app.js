@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.1.1</small>
+    <small class="ver">v2.1.2</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -447,10 +447,12 @@ async function labList(box, pt, tipo) {
     ${ro ? '' : `<button class="btn primary sm" data-add>+ ${tipo === 'gas' ? 'Gas' : 'Laboratorio'}</button>`}
     <label class="chk"><input type="checkbox" data-all ${showAll ? 'checked' : ''}> Historial completo (${all.length})</label></div>
     ${tipo === 'lab' ? '<p class="muted small">Los gases se registran y visualizan en la pestaña Respiratorio. No se marcan valores como normales/patológicos.</p>' : ''}
-    ${items.length ? `<div class="table-wrap"><table class="tbl lab"><thead><tr><th>Parámetro</th>${items.map(l => `<th class="lab-col" data-id="${l.id}" title="Editar">${fmtDT(l.dt)}${tipo === 'gas' ? `<small>${h(l.muestra || '')}</small>` : ''}</th>`).join('')}</tr></thead>
-      <tbody>${used.map(f => `<tr><td>${h(f[1])} <small>${h(f[2])}</small></td>${items.map(l => `<td>${has(l.v[f[0]]) ? h(l.v[f[0]]) : ''}</td>`).join('')}</tr>`).join('')}
-      ${items.some(l => l.otros) ? `<tr><td>Otros / obs.</td>${items.map(l => `<td class="small">${h(l.otros || '')}</td>`).join('')}</tr>` : ''}</tbody></table></div>
-      <p class="muted small">Toque la fecha de una columna para ${ro ? 'ver' : 'editar o eliminar'} ese registro.</p>` : '<p class="empty-msg">Sin registros en el período.</p>'}`;
+    ${items.length ? `${used.length ? `<div class="table-wrap"><table class="tbl lab"><thead><tr><th>Parámetro</th>${items.map(l => `<th class="lab-col" data-id="${l.id}" title="Editar">${fmtDT(l.dt)}${tipo === 'gas' ? `<small>${h(l.muestra || '')}</small>` : ''}</th>`).join('')}</tr></thead>
+      <tbody>${used.map(f => `<tr><td>${h(f[1])} <small>${h(f[2])}</small></td>${items.map(l => `<td>${has(l.v[f[0]]) ? h(l.v[f[0]]) : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
+      <div class="lab-cards">${items.map(l => { const vals = fields.filter(f => has(l.v[f[0]])).map(f => `<span class="lab-v"><b>${h(f[1])}</b> ${h(l.v[f[0]])}${f[2] ? ' <small>' + h(f[2]) + '</small>' : ''}</span>`).join('');
+        return `<div class="lab-card" data-id="${l.id}"><div class="lab-card-h"><b>${fmtDT(l.dt)}</b>${tipo === 'gas' && l.muestra ? ' · ' + h(l.muestra) : ''}<span class="edit-hint">${ro ? 'ver' : 'editar ›'}</span></div>
+          ${vals ? `<div class="lab-vals">${vals}</div>` : ''}${l.otros ? `<div class="lab-txt">${h(l.otros)}</div>` : ''}</div>`; }).join('')}</div>
+      <p class="muted small">Tocá un laboratorio para ${ro ? 'verlo' : 'editarlo o eliminarlo'}.</p>` : '<p class="empty-msg">Sin registros en el período.</p>'}`;
   $('[data-all]', box).onchange = (e) => { box.dataset.all = e.target.checked ? '1' : ''; labList(box, pt, tipo); };
   const edit = (l) => {
     const obj = l ? structuredClone(l) : { patientId: pt.id, tipo, dt: App.ref === todayStr() ? nowLocalDT() : App.ref + 'T06:00', v: {} };
@@ -475,6 +477,7 @@ async function labList(box, pt, tipo) {
   };
   const add = $('[data-add]', box); if (add) add.onclick = () => edit(null);
   $$('.lab-col', box).forEach(th => th.onclick = () => edit(all.find(x => x.id === th.dataset.id)));
+  $$('.lab-card', box).forEach(c => c.onclick = () => edit(all.find(x => x.id === c.dataset.id)));
 }
 async function tabLab(pt, T) { T.innerHTML = '<div class="card" id="labs"></div>'; await labList($('#labs'), pt, 'lab'); }
 

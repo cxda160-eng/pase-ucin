@@ -256,3 +256,10 @@ td.editable { cursor: pointer; } td.editable:hover { background: #eef6fd !import
 
 .back-btn { font-size: 1.45rem; font-weight: 700; line-height: 1; padding: .2rem .45rem; border-radius: 8px; color: #fff; }
 .back-btn:hover, .back-btn:active { background: rgba(255,255,255,.15); }
+
+.lab-cards { display: flex; flex-direction: column; gap: .5rem; margin-top: .6rem; }
+.lab-card { border: 1px solid var(--line); border-left: 4px solid var(--sky); border-radius: 9px; padding: .55rem .7rem; background: #fbfdff; cursor: pointer; }
+.lab-card:hover { border-color: var(--sky); } .lab-card-h { display: flex; gap: .4rem; align-items: baseline; color: var(--navy); margin-bottom: .25rem; }
+.edit-hint { margin-left: auto; font-size: .75rem; color: var(--sky); } .lab-vals { display: flex; flex-wrap: wrap; gap: .25rem .8rem; font-size: .88rem; }
+.lab-v small { color: var(--muted); } .lab-txt { font-size: .88rem; line-height: 1.45; white-space: normal; overflow-wrap: anywhere; }
+.tbl.lab th { color: #fff; }
