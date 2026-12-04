@@ -263,3 +263,10 @@ td.editable { cursor: pointer; } td.editable:hover { background: #eef6fd !import
 .edit-hint { margin-left: auto; font-size: .75rem; color: var(--sky); } .lab-vals { display: flex; flex-wrap: wrap; gap: .25rem .8rem; font-size: .88rem; }
 .lab-v small { color: var(--muted); } .lab-txt { font-size: .88rem; line-height: 1.45; white-space: normal; overflow-wrap: anywhere; }
 .tbl.lab th { color: #fff; }
+
+/* Pestañas de la ficha: en pantallas chicas se acomodan en varias filas (todas visibles) */
+@media (max-width: 860px) {
+  nav.tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .3rem; overflow: visible; border-bottom: 0; }
+  nav.tabs a { text-align: center; border: 1px solid var(--line); border-radius: 8px; padding: .5rem .3rem; font-size: .8rem; background: #fff; white-space: normal; line-height: 1.15; display: flex; align-items: center; justify-content: center; min-height: 40px; }
+  nav.tabs a.active { border-color: var(--navy); }
+}
