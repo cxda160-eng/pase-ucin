@@ -163,8 +163,8 @@ async function viewConfig() {
     <div class="card"><h3>Datos</h3><div class="form-actions"><button class="btn" id="demo">Cargar pacientes de demostración</button><button class="btn danger" id="wipe">Borrar datos clínicos</button></div>
       <p class="muted small">Los datos de demostración son ficticios (apellido "DEMO").</p></div>` : `<div class="card"><h3>Mi clave</h3><div class="form-actions"><button class="btn" id="myPass">Cambiar mi clave</button></div></div>`}
     ${Auth.can('edit') ? `<div class="card"><h3>Importar pacientes</h3><p class="small">Agrega pacientes desde un archivo de importación (.json) sin borrar lo que ya está cargado. Si un paciente del archivo ya existe, se actualiza.</p>
-      <div class="form-actions"><label class="btn primary">Elegir archivo de importación<input type="file" id="impFile" accept=".json,application/json" hidden></label></div></div>` : ''}
-    <div class="card"><h3>Acerca de</h3><p class="small">Pase UCIN v1.0 — herramienta de organización y documentación. No toma decisiones clínicas, no completa datos faltantes y no interpreta resultados. Los valores calculados se identifican con <i class="fx">ƒ</i> y muestran su fórmula.</p></div>
+      <div class="form-actions"><label class="btn primary">Elegir archivo de importación<input type="file" id="impFile" hidden></label></div></div>` : ''}
+    <div class="card"><h3>Acerca de</h3><p class="small"><b>Versión 1.2.1</b> · Pase UCIN — herramienta de organización y documentación. No toma decisiones clínicas, no completa datos faltantes y no interpreta resultados. Los valores calculados se identifican con <i class="fx">ƒ</i> y muestran su fórmula.</p></div>
    </div></div>`;
 
   if (admin) $('#sSave').onclick = async () => {
@@ -193,14 +193,14 @@ async function viewConfig() {
   const impF = $('#impFile'); if (impF) impF.onchange = async () => {
     const f = impF.files[0]; if (!f) return;
     try {
-      const obj = JSON.parse(await f.text());
+      let obj; try { obj = JSON.parse((await f.text()).replace(/^\uFEFF/, '').trim()); } catch (e) { throw new Error('No se pudo leer el archivo (¿es el .json de importación?)'); }
       if (!obj || obj.app !== 'paseUCIN-import' || !obj.data) throw new Error('El archivo no es una importación de Pase UCIN');
       const stores = ['patients', 'dailies', 'accesses', 'meds', 'labs', 'cultures', 'studies', 'pendings', 'obstetric', 'perinatal'];
       const total = stores.reduce((a, s) => a + (obj.data[s] || []).length, 0);
       if (!await confirmBox(`Se importarán ${(obj.data.patients || []).length} pacientes UCIN, ${(obj.data.obstetric || []).length} obstétricas y ${(obj.data.perinatal || []).length} de perinatología (${total} registros). ¿Continuar?`)) return;
       for (const s of stores) for (const r of (obj.data[s] || [])) await DB.put(s, r);
       if (obj.unitNote) await setUnitNote(obj.unitNote.date, obj.unitNote.texto);
-      toast(`Importación completa: ${total} registros`); location.hash = '#/panel';
+      toast(`Importación completa: ${total} registros`); location.hash = '#/pase';
     } catch (err) { toast(err.message, 'err'); }
     impF.value = '';
   };

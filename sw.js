@@ -1,5 +1,5 @@
 /* Pase UCIN — service worker: guarda la app (no los datos clínicos) para usarla sin conexión */
-const VERSION = 'pase-ucin-v1.2.0';
+const VERSION = 'pase-ucin-v1.2.1';
 const APP = ['./', './index.html', './manifest.webmanifest', './css/styles.css',
   './js/db.js', './js/calc.js', './js/pase.js', './js/ui.js', './js/schemas.js', './js/app.js', './js/modules.js', './js/pwa.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
@@ -26,7 +26,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (url.origin !== location.origin) return;
-  e.respondWith(fetch(req).then(res => {                          // app: primero red (siempre la última versión)
+  e.respondWith(fetch(req, { cache: 'no-cache' }).then(res => {   // app: primero red, sin caché HTTP (siempre la última versión)
     if (res.ok) { const cp = res.clone(); caches.open(VERSION).then(c => c.put(req, cp)); }
     return res;
   }).catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('./index.html'))));

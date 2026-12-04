@@ -214,3 +214,4 @@ nav.side { top: calc(54px + var(--sat)); padding-bottom: calc(1rem + var(--sab))
 .side-logout { display: none; }
 @media (max-width: 860px) { .side-logout { display: block; color: var(--red) !important; font-weight: 600; } }
 @media (max-width: 560px) { nav.side { top: calc(96px + var(--sat)); } }
+.ver { display: block; padding: .3rem .75rem; color: var(--muted); font-size: .72rem; }
