@@ -67,10 +67,11 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
+    <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
   $('#refDate').onchange = (e) => { App.ref = e.target.value || todayStr(); updateRefLabel(); route(); };
-  $('#logout').onclick = () => { Auth.logout(); location.hash = ''; showLogin(); };
+  $('#logout').onclick = $('#logout2').onclick = (e) => { if (e) e.preventDefault(); Auth.logout(); location.hash = ''; showLogin(); };
   $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
   setupSearch(); updateRefLabel();
   ['click', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => lastActivity = Date.now(), { passive: true }));
