@@ -67,7 +67,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v1.3.2</small>
+    <small class="ver">v1.3.3</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -173,9 +173,9 @@ async function viewDashboard() {
           <div>${supportBadge(sup[i])} ${p.complejidad ? complexBadge(p.complejidad) : ''}</div></a>`;
       }).join('')}</div>` : `<p class="empty-msg">No hay pacientes internados. <a href="#/paciente/nuevo" class="edit-only">Cargar el primero</a> o cargar datos de demostración en <a href="#/config">Configuración</a>.</p>`}
     </section>
-    <section class="card"><h3>Alertas informativas <span class="count">${alerts.length}</span></h3>
+    <section class="card"><h3>Alertas informativas <span class="count">${new Set(alerts.map(a => a.pid)).size} pacientes · ${alerts.length}</span></h3>
       <p class="muted small">No modifican ni suspenden tratamientos. Umbrales configurables en Configuración.</p>
-      ${alerts.length ? `<ul class="alerts">${alerts.sort((a, b) => ({ alta: 0, media: 1, info: 2 }[a.nivel] - { alta: 0, media: 1, info: 2 }[b.nivel])).map(a => `<li class="al-${a.nivel}"><a href="#/paciente/${a.pid}/resumen"><b>Cama ${h(a.cama)}</b> · ${h(a.tipo)}: ${h(a.txt)}</a></li>`).join('')}</ul>` : '<p class="empty-msg">Sin alertas.</p>'}
+      ${alerts.length ? alertGroupsHTML(alerts) : '<p class="empty-msg">Sin alertas.</p>'}
       ${recientes.length ? `<h4>Ingresos recientes</h4><ul class="plain">${recientes.map(p => `<li><a href="#/paciente/${p.id}/resumen">Cama ${h(p.cama)} · ${h(ptName(p))}</a> — ingreso ${fmtD(p.fechaIngreso)}</li>`).join('')}</ul>` : ''}
       ${altas.length ? `<h4>Altas previstas</h4><ul class="plain">${altas.sort((a, b) => a.altaPrevista.localeCompare(b.altaPrevista)).map(p => `<li><a href="#/paciente/${p.id}/resumen">Cama ${h(p.cama)} · ${h(ptName(p))}</a> — ${fmtD(p.altaPrevista)}</li>`).join('')}</ul>` : ''}
     </section>
@@ -752,4 +752,20 @@ async function openBalanceCalc(pid) {
   $$('[data-h]', m).forEach(b => b.onclick = () => { $('[data-b="horas"]', m).value = b.dataset.h; update(); });
   const ut = $('#useTomas', m); if (ut) ut.onclick = () => { $('[data-b="iEnteral"]', m).value = tomas; update(); };
   update();
+}
+
+/* Alertas agrupadas por paciente */
+function alertGroupsHTML(alerts) {
+  const R = { alta: 0, media: 1, info: 2 }, by = {};
+  alerts.forEach(a => (by[a.pid] = by[a.pid] || { pid: a.pid, cama: a.cama, nombre: a.nombre, items: [] }).items.push(a));
+  Object.values(by).forEach(g => { // une alertas del mismo tipo: "Sin fecha asignada: DNI, RCP"
+    const m = {}; g.items.forEach(a => { const x = a.txt.match(/^([^:]{3,40}): (.+)$/); const k = x ? a.tipo + '|' + x[1] + '|' + a.nivel : a.tipo + '|' + a.txt + '|' + a.nivel;
+      if (m[k] && x) m[k].txt += ', ' + x[2]; else m[k] = Object.assign({}, a); });
+    g.items = Object.values(m);
+  });
+  const groups = Object.values(by).map(g => { g.items.sort((a, b) => R[a.nivel] - R[b.nivel]); g.top = g.items[0].nivel; return g; })
+    .sort((a, b) => R[a.top] - R[b.top] || String(a.cama).localeCompare(String(b.cama), 'es', { numeric: true }));
+  return `<div class="al-groups">${groups.map(g => `<a class="al-group al-${g.top}" href="#/paciente/${g.pid}/resumen">
+      <div class="al-head"><b>Cama ${h(g.cama)} · ${h(g.nombre)}</b><span class="count">${g.items.length}</span></div>
+      <ul>${g.items.map(a => `<li class="al-${a.nivel}"><span class="al-tipo">${h(a.tipo)}</span> ${h(a.txt)}</li>`).join('')}</ul></a>`).join('')}</div>`;
 }
