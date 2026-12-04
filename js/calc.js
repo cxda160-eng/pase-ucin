@@ -17,7 +17,7 @@ function diffDays(a, b) { // días calendario entre a y b (b - a)
 }
 function addDays(s, n) { const [y, m, d] = dateParts(s); const t = new Date(Date.UTC(y, m - 1, d + n)); return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`; }
 function fmtD(s, year = false) { if (!s) return ''; const [y, m, d] = dateParts(s); return year ? `${pad(d)}/${pad(m)}/${y}` : `${pad(d)}/${pad(m)}`; }
-function fmtDT(s) { if (!s) return ''; const t = s.length > 10 ? s.slice(11, 16) : ''; return fmtD(s) + (t ? ' ' + t : ''); }
+function fmtDT(s) { if (!s) return ''; const t = s.length > 10 ? s.slice(11, 16) : ''; return fmtD(s) + (t && t !== '00:00' ? ' ' + t : ''); }
 function fmtStamp(iso) { const d = new Date(iso); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
 function hoursUntil(dateStr, refStr) { return diffDays(refStr, dateStr) * 24; }
 
@@ -118,10 +118,11 @@ const Calc = {
   balance(d) {
     const i = num(d && d.ingresos), e = num(d && d.egresos);
     if (i === null || e === null) return null;
-    const b = i - e;
-    return { v: b, txt: `${signed(b)} ml`, f: `ingresos ${i} ml − egresos ${e} ml = ${signed(b)} ml` };
+    const b = i - e, u = d.balanceUnidad || 'ml';
+    return { v: b, txt: `${signed(b)} ${u}`, f: `ingresos ${i} − egresos ${e} = ${signed(b)} ${u}` };
   },
   balanceKg(d) {
+    if (d && d.balanceUnidad && d.balanceUnidad !== 'ml') return null;
     const b = Calc.balance(d), w = Calc.pesoCalc(d);
     if (!b || !w) return null;
     const v = b.v / w.v;
@@ -131,7 +132,7 @@ const Calc = {
     const i = num(d && d.ingresos), e = num(d && d.egresos);
     if (i === null || e === null || i === 0) return null;
     const v = e / i;
-    return { v, txt: r2(v).toString(), f: `egresos ${e} ml / ingresos ${i} ml = ${r2(v)}` };
+    return { v, txt: r2(v).toString(), f: `egresos ${e} / ingresos ${i} = ${r2(v)}` };
   },
   diuresis(d) {
     const ml = num(d && d.diuresisMl), h = num(d && d.diuresisHoras), w = Calc.pesoCalc(d);
@@ -140,6 +141,7 @@ const Calc = {
     return { v, txt: `${r1(v)} ml/kg/h`, f: `RD = ${ml} ml / ${r2(w.v)} kg (${w.src}) / ${h} h = ${r2(v)} ml/kg/h` };
   },
   ingresoKg(d) {
+    if (d && d.balanceUnidad && d.balanceUnidad !== 'ml') return null;
     const i = num(d && d.ingresos), w = Calc.pesoCalc(d);
     if (i === null || !w) return null;
     const v = i / w.v;

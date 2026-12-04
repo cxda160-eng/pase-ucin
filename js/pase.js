@@ -127,7 +127,7 @@ function buildPaseRow(ctx, pt) {
     push(2, has(d.peso) ? L(`P: ${d.peso} gr${pv ? ' (' + signed(pv.v, 0) + ')' : ''}`, Object.assign(pv ? { c: true, f: pv.f } : {}, so)) : SD('P: '),
       C('Inc. pond. ', Calc.incPond(d, weekAgoWeighed(ctx, pt.id, d.date))),
       has(d.ingresos) ? L(`I: ${d.ingresos}`, so) : SD('I: '), has(d.egresos) ? L(`E: ${d.egresos}`, so) : SD('E: '),
-      C('E/I: ', Calc.relEI(d)), C('BH ', Calc.balance(d)), C('RD: ', Calc.diuresis(d)), C('Ingreso ', Calc.ingresoKg(d)),
+      C('E/I: ', Calc.relEI(d)), C('BH ', Calc.balance(d)), has(d.rd) ? L(`RD: ${d.rd}`, so) : C('RD: ', Calc.diuresis(d)), C('Ingreso ', Calc.ingresoKg(d)), V('', d.balanceObs),
       has(d.catarsis) ? L(`Cx ${d.catarsis}`, so) : null);
     if (has(d.longitud) || has(d.pc) || d.pesoPc) push(2, L('Antropometría', { b: true }), d.pesoPc ? L(`P ${d.peso ?? ''} (${d.pesoPc})`) : null,
       has(d.longitud) ? L(`T ${d.longitud}${d.longPc ? ' ' + d.longPc : ''}`) : null, has(d.pc) ? L(`PC ${d.pc}${d.pcPc ? ' ' + d.pcPc : ''}`) : null);
@@ -148,9 +148,9 @@ function buildPaseRow(ctx, pt) {
     const so = sMark(d), ek = Calc.enteralKg(n, d);
     const toma = [n.modoEnteral, n.leche, has(n.volToma) ? `${n.volToma}x${n.nTomas ?? '?'}` : ''].filter(Boolean).join(' ');
     push(4, (n.tipoAlim && n.tipoAlim.length) ? L(n.tipoAlim.join(' + '), Object.assign({ b: true }, so)) : null,
-      toma ? L(toma, so) : null, ek ? L(`(${ek.txt})`, { c: true, f: ek.f }) : null, V('', n.suplementos),
-      V('', n.planParenteral), C('LT: ', Calc.volTotal(n)),
-      (has(n.volEnteral) || has(n.volParenteral)) ? L(`Ent ${n.volEnteral ?? 's/d'} · Par ${n.volParenteral ?? 's/d'} ml/kg/d`, so) : null,
+      toma ? L(toma, so) : null, has(n.volEnteral) && toma ? L(`(${n.volEnteral} ml/kg/d)`) : ek ? L(`(${ek.txt})`, { c: true, f: ek.f }) : null, V('', n.suplementos),
+      V('', n.planParenteral), has(n.lt) ? L(`LT: ${n.lt} ml/kg`) : C('LT: ', Calc.volTotal(n)),
+      (has(n.volParenteral) || (has(n.volEnteral) && !toma)) ? L(`Ent ${n.volEnteral ?? 's/d'} · Par ${n.volParenteral ?? 's/d'} ml/kg/d`, so) : null,
       V('Dextrosa ', n.dextrosa, '%'), C('GIR ', Calc.gir(n)), V('Glucosa ', n.glucosa, 'g/kg/d'),
       V('Kcal: ', n.kcal), V('Prot: ', n.prot), V('Líp: ', n.lip), V('Na: ', n.na), V('K: ', n.k), V('Ca: ', n.ca), V('P: ', n.p),
       V('Otros: ', n.otrosElectrolitos), V('Fortif.: ', n.fortificacion), V('Tolerancia: ', n.tolerancia),
@@ -169,7 +169,7 @@ function buildPaseRow(ctx, pt) {
   const gases = list(ctx, 'labs', pt.id).filter(g => g.tipo === 'gas' && last3Days(ref).includes(g.dt.slice(0, 10)))
     .sort((a, b) => b.dt.localeCompare(a.dt)).slice(0, 3);
   gases.forEach(g => push(5, L(`${fmtDT(g.dt)} EAB (${(g.muestra || '?').charAt(0).toLowerCase()})`, { b: true }),
-    L(GAS_FIELDS.filter(x => x[0] !== 'lact').map(x => has(g.v[x[0]]) ? g.v[x[0]] + (x[0] === 'sat' ? '%' : '') : '-').join('/') + (has(g.v.lact) ? ` lac ${g.v.lact}` : ''))));
+    Object.keys(g.v || {}).length ? L(GAS_FIELDS.filter(x => x[0] !== 'lact').map(x => has(g.v[x[0]]) ? g.v[x[0]] + (x[0] === 'sat' ? '%' : '') : '-').join('/') + (has(g.v.lact) ? ` lac ${g.v.lact}` : '')) : null, g.otros ? L(g.otros) : null));
 
   /* 7. Tratamiento */
   const meds = activeMeds(ctx, pt.id, ref);
@@ -180,7 +180,9 @@ function buildPaseRow(ctx, pt) {
     push(6, L(base + (dn ? ` D${dn.v}${dur ? '/' + dur : ''}` : ''), dn ? { c: true, f: dn.f + (fin && !fin.loaded ? ' | ' + fin.f : '') + (m.unidad ? ` | unidad: ${m.unidad === 'Otra' ? m.unidadOtra || '' : m.unidad}` : '') } : {}));
     if (m.obs) push(6, L('  ' + m.obs));
   });
-  const susp = list(ctx, 'meds', pt.id).filter(m => m.estado !== 'Activo' && (m.fechaSuspension || m.fin) && diffDays(m.fechaSuspension || m.fin, ref) >= 0 && diffDays(m.fechaSuspension || m.fin, ref) <= 3);
+  list(ctx, 'meds', pt.id).filter(m => m.categoria === 'Transfusiones / hemoderivados' && m.estado !== 'Activo').sort((a, b) => (b.fechaSuspension || '').localeCompare(a.fechaSuspension || ''))
+    .forEach(m => push(6, L(`${m.nombre}${m.obs ? ' — ' + m.obs : ''}`)));
+  const susp = list(ctx, 'meds', pt.id).filter(m => m.categoria !== 'Transfusiones / hemoderivados' && m.estado !== 'Activo' && (m.fechaSuspension || m.fin) && diffDays(m.fechaSuspension || m.fin, ref) >= 0 && diffDays(m.fechaSuspension || m.fin, ref) <= 3);
   if (susp.length) { push(6, L('Suspendidos', { b: true })); susp.forEach(m => push(6, L(`${m.nombre} // ${fmtD(m.fechaSuspension || m.fin)}`))); }
 
   /* 8. Laboratorio (sin gases) */

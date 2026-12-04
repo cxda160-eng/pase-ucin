@@ -39,7 +39,8 @@ const F_BALANCE = [
   { k: 'peso', l: 'Peso del día', t: 'num', u: 'g' }, { k: 'pesoCalculo', l: 'Peso de cálculo (opcional)', t: 'num', u: 'g', help: 'Si se carga, se usa para los cálculos por kg' },
   { k: 'longitud', l: 'Longitud', t: 'num', u: 'cm' }, { k: 'pc', l: 'Perímetro cefálico', t: 'num', u: 'cm' },
   { sec: 'Balance (registro de 24 h)' },
-  { k: 'ingresos', l: 'Ingresos', t: 'num', u: 'ml' }, { k: 'egresos', l: 'Egresos', t: 'num', u: 'ml' }, { k: 'balanceObs', l: 'Observaciones del balance' },
+  { k: 'balanceUnidad', l: 'Unidad de ingresos/egresos', t: 'sel', o: ['ml', 'ml/kg/día'] }, { k: 'ingresos', l: 'Ingresos (I)', t: 'num' }, { k: 'egresos', l: 'Egresos (E)', t: 'num' },
+  { k: 'rd', l: 'RD cargado (opcional)', t: 'num', u: 'ml/kg/h', help: 'Si se carga se muestra este; si no, se calcula con diuresis' }, { k: 'balanceObs', l: 'Observaciones del balance', w: 2 },
   { k: 'diuresisMl', l: 'Diuresis', t: 'num', u: 'ml' }, { k: 'diuresisHoras', l: 'Horas de registro de diuresis', t: 'num', u: 'h', ph: 'ej. 24' }, { k: 'catarsis', l: 'Catarsis', t: 'num', u: 'n° en 24 h' },
   { sec: 'Antropometría con percentilos (cuando se mide)' },
   { k: 'pesoPc', l: 'Peso: percentilo / Z', ph: 'pc63 / Z −0.4' }, { k: 'longPc', l: 'Talla: percentilo / Z', ph: 'Z −1.8' }, { k: 'pcPc', l: 'PC: percentilo / Z', ph: 'Z −2.6' }
@@ -52,7 +53,7 @@ const F_NUT = [
   { k: 'volToma', l: 'Volumen por toma', t: 'num', u: 'ml' }, { k: 'nTomas', l: 'N° de tomas por día', t: 'num', ph: '8' },
   { sec: 'Volúmenes' },
   { k: 'volEnteral', l: 'Volumen enteral', t: 'num', u: 'ml/kg/día', help: 'Cargar 0 si está en ayuno (abajo se calcula desde las tomas)' }, { k: 'volParenteral', l: 'Volumen parenteral', t: 'num', u: 'ml/kg/día', help: 'Cargar 0 si no recibe' }, { k: 'volOtros', l: 'Otros (drogas, flush)', t: 'num', u: 'ml/kg/día' },
-  { k: 'planParenteral', l: 'Plan parenteral / goteo', ph: 'GCL 2:1 + ClNa 1 ml', w: 3 },
+  { k: 'planParenteral', l: 'Plan parenteral / goteo', ph: 'GCL 2:1 + ClNa 1 ml', w: 2 }, { k: 'lt', l: 'LT cargado (opcional)', t: 'num', u: 'ml/kg/día', help: 'Si no se carga, se calcula enteral + parenteral' },
   { sec: 'Glucosa y macronutrientes' },
   { k: 'dextrosa', l: 'Concentración de dextrosa', t: 'num', u: '%' }, { k: 'volGlucosado', l: 'Vol. solución glucosada', t: 'num', u: 'ml/kg/día', help: 'Solo la solución con dextrosa (sin lípidos) — para GIR' }, { k: 'glucosa', l: 'Aporte de glucosa (prescripto)', t: 'num', u: 'g/kg/día' },
   { k: 'kcal', l: 'Calorías totales', t: 'num', u: 'kcal/kg/día' }, { k: 'prot', l: 'Proteínas', t: 'num', u: 'g/kg/día' }, { k: 'lip', l: 'Lípidos', t: 'num', u: 'g/kg/día' },
