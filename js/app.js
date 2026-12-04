@@ -67,7 +67,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v1.3.0</small>
+    <small class="ver">v1.3.1</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -76,7 +76,7 @@ function startApp() {
   $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
   setupSearch(); updateRefLabel();
   ['click', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => lastActivity = Date.now(), { passive: true }));
-  window.onhashchange = route;
+  window.onhashchange = () => { App.section = null; $$('.modal-bg').forEach(m => m.remove()); route(); };
   route();
 }
 function updateRefLabel() { const l = $('#refLabel'); if (l) l.textContent = (App.ref === todayStr() ? 'Hoy ' : 'Fecha de trabajo ') + fmtD(App.ref, true); }
@@ -342,6 +342,7 @@ async function tabResumen(pt, T, ctx) {
 async function renderIdent(pt, T) {
   const isNew = !pt;
   const obj = pt ? structuredClone(pt) : { estado: 'Internado', fechaIngreso: todayStr() };
+  obj.egNacTxt = egText(obj.egNacSem, obj.egNacDias);
   const target = T || VIEW();
   if (isNew) target.innerHTML = `<div class="page-head"><h1>Nuevo paciente</h1></div>`;
   const box = document.createElement('div'); box.className = 'card'; target.appendChild(box);
@@ -353,7 +354,7 @@ async function renderIdent(pt, T) {
     try {
       const data = readForm(box, F_PATIENT);
       if (!isNew) Object.assign(data, readForm(box, F_EGRESO));
-      if (has(data.egNacDias) && (data.egNacDias < 0 || data.egNacDias > 6)) throw new Error('Días de EG: valor entre 0 y 6');
+      const eg = parseEG(data.egNacTxt, 'EG al nacer'); data.egNacSem = eg.sem; data.egNacDias = eg.dias; delete data.egNacTxt;
       if (data.estado === 'Egresado' && !data.fechaEgreso) throw new Error('Cargue la fecha de egreso');
       Object.assign(obj, data);
       const saved = await DB.put('patients', obj);

@@ -58,10 +58,11 @@ async function viewObsForm(id) {
   const isNew = id === 'nueva';
   const o = isNew ? { estado: 'Internada', fechaIngreso: App.ref, egFecha: App.ref } : await DB.get('obstetric', id);
   if (!o) { VIEW().innerHTML = '<div class="card">No encontrada.</div>'; return; }
+  o.egTxt = egText(o.egSem, o.egDias);
   VIEW().innerHTML = `<div class="page-head"><h1>${isNew ? 'Nueva paciente obstétrica' : h(o.nombre)}</h1><div class="actions"><a class="btn" href="#/obstetricia">← Volver</a></div></div>
    <div class="card"><form id="of"><div class="calcs">${calcHTML('EG actual', Calc.egActual(o.egSem, o.egDias, o.egFecha, App.ref), 'EG y fecha de referencia')}</div>${formHTML(F_OBS, o)}
    <div class="form-actions edit-only"><button class="btn primary">Guardar</button>${!isNew ? '<button type="button" class="btn danger" id="odel">Eliminar</button>' : ''}</div></form></div>`;
-  $('#of').onsubmit = async (e) => { e.preventDefault(); try { Object.assign(o, readForm(VIEW(), F_OBS)); const s = await DB.put('obstetric', o); toast('Guardado'); location.hash = '#/obstetricia/' + s.id; if (!isNew) route(); } catch (err) { toast(err.message, 'err'); } };
+  $('#of').onsubmit = async (e) => { e.preventDefault(); try { Object.assign(o, readForm(VIEW(), F_OBS)); const eg = parseEG(o.egTxt); o.egSem = eg.sem; o.egDias = eg.dias; delete o.egTxt; const s = await DB.put('obstetric', o); toast('Guardado'); location.hash = '#/obstetricia/' + s.id; if (!isNew) route(); } catch (err) { toast(err.message, 'err'); } };
   const del = $('#odel'); if (del) del.onclick = async () => { if (!await confirmBox('¿Eliminar este registro? Quedará en la auditoría.')) return; await DB.del('obstetric', o.id); location.hash = '#/obstetricia'; };
 }
 
@@ -101,6 +102,7 @@ async function viewPeriForm(id) {
   const o = isNew ? { estado: 'En seguimiento', egFecha: App.ref, fetos: [{ etiqueta: 'Feto único' }] } : await DB.get('perinatal', id);
   if (!o) { VIEW().innerHTML = '<div class="card">No encontrado.</div>'; return; }
   o.fetos = o.fetos || [];
+  o.egTxt = egText(o.egSem, o.egDias);
   const ro = !Auth.can('edit');
   const fetoHTML = (f, i) => `<div class="card feto" data-i="${i}"><div class="list-head"><h4><input class="feto-name" value="${h(f.etiqueta || 'Feto ' + String.fromCharCode(65 + i))}" ${ro ? 'disabled' : ''} aria-label="Identificación del feto"></h4>${ro ? '' : '<button type="button" class="btn sm danger" data-rmf>Quitar</button>'}</div>${formHTML(F_FETO, f)}</div>`;
   VIEW().innerHTML = `<div class="page-head"><h1>${isNew ? 'Nuevo seguimiento perinatal' : h(o.nombre)}</h1><div class="actions"><a class="btn" href="#/perinatologia">← Volver</a></div></div>
@@ -115,6 +117,7 @@ async function viewPeriForm(id) {
     e.preventDefault();
     try {
       Object.assign(o, readForm($('#prf > .card'), F_PERI));
+      const eg = parseEG(o.egTxt); o.egSem = eg.sem; o.egDias = eg.dias; delete o.egTxt;
       o.fetos = $$('.feto').map(el => Object.assign({ etiqueta: $('.feto-name', el).value.trim() || 'Feto' }, readForm(el, F_FETO)));
       const s = await DB.put('perinatal', o); toast('Guardado'); location.hash = '#/perinatologia/' + s.id; if (!isNew) route();
     } catch (err) { toast(err.message, 'err'); }
@@ -164,7 +167,7 @@ async function viewConfig() {
       <p class="muted small">Los datos de demostración son ficticios (apellido "DEMO").</p></div>` : `<div class="card"><h3>Mi clave</h3><div class="form-actions"><button class="btn" id="myPass">Cambiar mi clave</button></div></div>`}
     ${Auth.can('edit') ? `<div class="card"><h3>Importar pacientes</h3><p class="small">Agrega pacientes desde un archivo de importación (.json) sin borrar lo que ya está cargado. Si un paciente del archivo ya existe, se actualiza.</p>
       <div class="form-actions"><label class="btn primary">Elegir archivo de importación<input type="file" id="impFile" hidden></label></div></div>` : ''}
-    <div class="card"><h3>Acerca de</h3><p class="small"><b>Versión 1.3.0</b> · Pase UCIN — herramienta de organización y documentación. No toma decisiones clínicas, no completa datos faltantes y no interpreta resultados. Los valores calculados se identifican con <i class="fx">ƒ</i> y muestran su fórmula.</p></div>
+    <div class="card"><h3>Acerca de</h3><p class="small"><b>Versión 1.3.1</b> · Pase UCIN — herramienta de organización y documentación. No toma decisiones clínicas, no completa datos faltantes y no interpreta resultados. Los valores calculados se identifican con <i class="fx">ƒ</i> y muestran su fórmula.</p></div>
    </div></div>`;
 
   if (admin) $('#sSave').onclick = async () => {

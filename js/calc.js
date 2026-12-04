@@ -190,3 +190,15 @@ const Calc = {
 
 /* Días calendario de 3 días (ref, ref-1, ref-2) */
 function last3Days(ref) { return [ref, addDays(ref, -1), addDays(ref, -2)]; }
+
+/* EG en una sola casilla: "26+4", "26.4", "26,4" o "26" → { sem, dias } */
+function parseEG(txt, label = 'EG') {
+  if (!has(txt)) return { sem: null, dias: null };
+  const m = String(txt).trim().match(/^(\d{1,2})(?:\s*[+.,]\s*(\d))?\s*(?:sem\w*)?$/i);
+  if (!m) throw new Error(`${label}: escribila como semanas+días, por ejemplo 26+4 (o 26.4)`);
+  const sem = Number(m[1]), dias = m[2] !== undefined ? Number(m[2]) : 0;
+  if (dias > 6) throw new Error(`${label}: los días van de 0 a 6`);
+  if (sem < 15 || sem > 45) throw new Error(`${label}: semanas fuera de rango (${sem})`);
+  return { sem, dias };
+}
+function egText(sem, dias) { return has(sem) ? `${sem}+${num(dias) || 0}` : ''; }
