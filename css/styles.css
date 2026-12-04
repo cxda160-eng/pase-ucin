@@ -285,3 +285,9 @@ input.parsed { background: #fff8d6 !important; border-color: #f0c000 !important;
 input.bad, select.bad, textarea.bad { border-color: var(--red) !important; background: #fff0f0 !important; } .bad-msg { color: var(--red); font-weight: 600; font-size: .78rem; }
 .toast { overflow-wrap: anywhere; line-height: 1.35; }
 @media (max-width: 860px) { #toasts { top: calc(.6rem + var(--sat)); bottom: auto; left: .6rem; right: .6rem; z-index: 400; } .toast { max-width: none; font-size: .95rem; } }
+
+/* iPhone: con letra < 16 px Safari agranda la pantalla al tocar un campo y queda corrida */
+@media (max-width: 860px), (pointer: coarse) {
+  input, select, textarea, .fld input, .fld select, .fld textarea, input.inline, .paste-box textarea { font-size: 16px !important; }
+}
+html, body { max-width: 100%; overflow-x: hidden; }
