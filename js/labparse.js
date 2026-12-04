@@ -36,7 +36,7 @@ const LabParse = (() => {
   function parse(text) {
     const v = {}, used = [];
     let s = ' ' + String(text || '') + ' ';
-    const take = (k, val) => { if (val === null || val === undefined || val === '') return; if (!(k in v)) v[k] = val; };
+    const take = (k, val) => { if (val === null || val === undefined || val === '') return; if (k === 'bd' && 'bd' in v && !('bt' in v)) { v.bt = v.bd; v.bd = val; return; } if (!(k in v)) v[k] = val; };
     const cut = (m) => { used.push(m); s = s.replace(m, ' '); };
 
     // 1) Fórmula leucocitaria entre paréntesis
@@ -80,4 +80,14 @@ const LabParse = (() => {
   }
   return { parse };
 })();
-if (typeof module !== 'undefined') module.exports = LabParse;
+/* Separa un texto del pase en muestras (" · ") y desglosa cada una. Devuelve [{v, resto, hora}] */
+LabParse.split = function (text) {
+  return String(text || '').split(/\s+·\s+/).map(x => x.trim()).filter(Boolean).map(seg => {
+    const r = LabParse.parse(seg); let resto = (r.resto || '').trim(), hora = null;
+    if (/^\(\s*\)$/.test(resto)) resto = '';
+    const m = resto.match(/^(\d{1,2}):(\d{2})$/); if (m) { hora = String(+m[1]).padStart(2, '0') + ':' + m[2]; resto = ''; }
+    if (resto === 'del gas') resto = 'Iono del gas';
+    return { v: r.v, resto: resto || null, hora };
+  }).filter(x => Object.keys(x.v).length || x.resto);
+};
+if (typeof module !== "undefined") module.exports = LabParse;

@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.2.0</small>
+    <small class="ver">v2.2.1</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -443,16 +443,22 @@ async function labList(box, pt, tipo) {
   const items = showAll ? all : all.filter(l => days.includes(l.dt.slice(0, 10)));
   const fields = tipo === 'gas' ? GAS_FIELDS : LAB_FIELDS;
   const used = fields.filter(f => items.some(l => has(l.v[f[0]])));
+  const cols = items.filter(l => fields.some(f => has(l.v[f[0]])));
+  const txtOnly = tipo === 'lab' && !ro ? all.filter(l => !Object.keys(l.v || {}).length && l.otros && !l.orig) : [];
   box.innerHTML = `<div class="list-head"><h4>${tipo === 'gas' ? 'Estado ácido-base (gases)' : 'Laboratorio'} <span class="count">${items.length}${showAll ? ' · todos' : ' · últimos 3 días'}</span></h4>
     ${ro ? '' : `<button class="btn primary sm" data-add>+ ${tipo === 'gas' ? 'Gas' : 'Laboratorio'}</button>`}
     <label class="chk"><input type="checkbox" data-all ${showAll ? '' : 'checked'}> Solo últimos 3 días</label></div>
     ${tipo === 'lab' ? '<p class="muted small">Los gases se registran y visualizan en la pestaña Respiratorio. No se marcan valores como normales/patológicos.</p>' : ''}
-    ${items.length ? `${labTrendsHTML(pt, items, fields, box)}${used.length ? `<div class="table-wrap"><table class="tbl lab"><thead><tr><th>Parámetro</th>${items.map(l => `<th class="lab-col" data-id="${l.id}" title="Editar">${fmtDT(l.dt)}${tipo === 'gas' ? `<small>${h(l.muestra || '')}</small>` : ''}</th>`).join('')}</tr></thead>
-      <tbody>${used.map(f => `<tr><td>${h(f[1])} <small>${h(f[2])}</small></td>${items.map(l => `<td>${has(l.v[f[0]]) ? h(l.v[f[0]]) : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
+    ${txtOnly.length ? `<div class="banner-warn"><b>${txtOnly.length} laboratorio(s) de este paciente están cargados solo como texto</b> y por eso no aparecen en la tabla ni en las tendencias.
+      <button class="btn primary sm" data-desglosar>Desglosar los labos en texto de todos los pacientes</button><span class="muted small"> Se conserva el texto original para controlar.</span></div>` : ''}
+    ${items.length ? `${labTrendsHTML(pt, items, fields, box)}${used.length ? `<div class="table-wrap"><table class="tbl lab"><thead><tr><th>Parámetro</th>${cols.map(l => `<th class="lab-col" data-id="${l.id}" title="Editar">${fmtDT(l.dt)}${cols.some(o => o !== l && o.dt === l.dt) ? `<small>muestra ${(l.seq || 0) + 1}</small>` : ''}${tipo === 'gas' ? `<small>${h(l.muestra || '')}</small>` : ''}</th>`).join('')}</tr></thead>
+      <tbody>${used.map(f => `<tr><td>${h(f[1])} <small>${h(f[2])}</small></td>${cols.map(l => `<td>${has(l.v[f[0]]) ? h(l.v[f[0]]) : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
       <div class="lab-cards">${items.map(l => { const vals = fields.filter(f => has(l.v[f[0]])).map(f => `<span class="lab-v"><b>${h(f[1])}</b> ${h(l.v[f[0]])}${f[2] ? ' <small>' + h(f[2]) + '</small>' : ''}</span>`).join('');
         return `<div class="lab-card" data-id="${l.id}"><div class="lab-card-h"><b>${fmtDT(l.dt)}</b>${tipo === 'gas' && l.muestra ? ' · ' + h(l.muestra) : ''}<span class="edit-hint">${ro ? 'ver' : 'editar ›'}</span></div>
           ${vals ? `<div class="lab-vals">${vals}</div>` : ''}${l.otros ? `<div class="lab-txt">${h(l.otros)}</div>` : ''}${l.orig ? `<details class="lab-orig" onclick="event.stopPropagation()"><summary>Texto original del pase</summary>${h(l.orig)}</details>` : ''}</div>`; }).join('')}</div>
       <p class="muted small">Tocá un laboratorio para ${ro ? 'verlo' : 'editarlo o eliminarlo'}.</p>` : '<p class="empty-msg">Sin registros en el período.</p>'}`;
+  const dg = $('[data-desglosar]', box);
+  if (dg) dg.onclick = async () => { dg.disabled = true; const n = await desglosarLabsTexto(); toast(`${n.rec} labos desglosados en ${n.out} registros. Revisá los marcados con texto original.`); labList(box, pt, tipo); };
   $('[data-all]', box).onchange = (e) => { box.dataset.recent = e.target.checked ? '1' : ''; labList(box, pt, tipo); };
   const edit = (l) => {
     const obj = l ? structuredClone(l) : { patientId: pt.id, tipo, dt: App.ref === todayStr() ? nowLocalDT() : App.ref + 'T06:00', v: {} };
@@ -831,4 +837,22 @@ function labTrendsHTML(pt, items, fields, box) {
     <div class="trend-chips">${avail.map(([k, l]) => `<button type="button" class="chip ${sel.includes(k) ? 'on' : ''}" data-trend="${k}">${h(l)}</button>`).join('')}</div>
     <div class="charts">${sel.filter(k => ser[k]).map(k => { const f = fields.find(x => x[0] === k), pts = ser[k].slice().sort((a, b) => a.dt.localeCompare(b.dt));
       return svgChart({ xs: pts.map(p => p.x), ys: pts.map(p => p.y), title: `${f[1]}${f[2] ? ' (' + f[2] + ')' : ''}`, unit: f[2], trendLabel: `${f[2] || ''} por día` }); }).join('')}</div></div>`;
+}
+
+
+/* Convierte los labos guardados solo como texto en registros con valores (uno por muestra) */
+async function desglosarLabsTexto() {
+  const labs = (await DB.all('labs')).filter(l => l.tipo === 'lab' && !Object.keys(l.v || {}).length && l.otros && !l.orig);
+  let out = 0;
+  for (const l of labs) {
+    const segs = LabParse.split(l.otros);
+    if (!segs.length) continue;
+    for (let i = 0; i < segs.length; i++) {
+      const sg = segs[i];
+      const rec = Object.assign({}, l, { id: i === 0 ? l.id : `${l.id}-${String.fromCharCode(97 + i)}`, v: sg.v, otros: sg.resto, orig: l.otros, seq: i });
+      if (sg.hora) rec.dt = l.dt.slice(0, 11) + sg.hora;
+      await DB.put('labs', rec); out++;
+    }
+  }
+  return { rec: labs.length, out };
 }
