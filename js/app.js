@@ -1,0 +1,638 @@
+/* =========================================================================
+   Pase UCIN — aplicación (arranque, sesión, navegación y vistas)
+   ========================================================================= */
+'use strict';
+
+/* ------------------------------ Arranque ------------------------------ */
+async function boot() {
+  try { await openDB(); } catch (e) { document.body.innerHTML = `<p style="padding:2rem">No se pudo abrir el almacenamiento local del navegador: ${h(e.message)}</p>`; return; }
+  await Settings.load();
+  if (await Auth.restoreSession()) startApp(); else showLogin();
+}
+
+async function showLogin() {
+  const first = !(await Auth.hasUsers());
+  document.body.className = 'login-mode';
+  $('#app').innerHTML = `<div class="login">
+    <div class="login-card">
+      <div class="brand big"><span class="logo">PU</span><div><b>Pase UCIN</b><small>Sistema de pase médico · Neonatología</small></div></div>
+      <h2>${first ? 'Configuración inicial: crear administrador' : 'Ingresar'}</h2>
+      <form id="lf">
+        ${first ? `<label>Nombre y apellido<input name="name" required></label>` : ''}
+        <label>Usuario<input name="u" autocomplete="username" required></label>
+        <label>Clave${first ? ' (mínimo 6 caracteres)' : ''}<input name="s" type="password" autocomplete="${first ? 'new-password' : 'current-password'}" required></label>
+        ${first ? `<label>Repetir clave<input name="s2" type="password" autocomplete="new-password" required></label>` : ''}
+        <button class="btn primary block">${first ? 'Crear y entrar' : 'Entrar'}</button>
+        <p class="err" id="lerr"></p>
+      </form>
+      <div class="notice">
+        <b>Almacenamiento local.</b> Los datos se guardan solo en este navegador y dispositivo. La autenticación es local y no reemplaza a un servidor seguro.
+        Hasta migrar a la versión con servidor, no cargue datos identificables de pacientes (use iniciales, cama o un código interno).
+      </div>
+    </div></div>`;
+  $('#lf').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target; $('#lerr').textContent = '';
+    try {
+      if (first) {
+        if (f.s.value !== f.s2.value) throw new Error('Las claves no coinciden');
+        await Auth.createUser({ username: f.u.value, name: f.name.value, role: 'admin', secret: f.s.value });
+      }
+      await Auth.login(f.u.value, f.s.value);
+      startApp();
+    } catch (err) { $('#lerr').textContent = err.message; }
+  };
+}
+
+let lastActivity = Date.now();
+function startApp() {
+  document.body.className = Auth.can('edit') ? '' : 'ro';
+  $('#app').innerHTML = `
+  <header class="top">
+    <button class="icon-btn menu-btn" id="menuBtn" aria-label="Menú">☰</button>
+    <a class="brand" href="#/panel"><span class="logo">PU</span><div><b>Pase ${h(Settings.get().unitName)}</b><small id="refLabel"></small></div></a>
+    <div class="search"><input id="q" placeholder="Buscar paciente, cama, HC o diagnóstico…" autocomplete="off"><div id="qres" class="qres"></div></div>
+    <label class="refdate" title="Fecha de trabajo: los datos diarios se cargan y el pase se genera para esta fecha">Fecha<input type="date" id="refDate" value="${App.ref}"></label>
+    <div class="user"><span>${h(Auth.user.name)}<small>${h(ROLES[Auth.user.role])}</small></span><button class="btn sm" id="logout">Salir</button></div>
+  </header>
+  <nav class="side" id="side">
+    <a href="#/panel" data-nav="panel">▦ Panel</a>
+    <a href="#/censo" data-nav="censo">☰ Censo UCIN</a>
+    <a href="#/pase" data-nav="pase">⎙ Pase diario</a>
+    <a href="#/paciente/nuevo" data-nav="nuevo" class="edit-only">＋ Nuevo paciente</a>
+    <hr>
+    <a href="#/obstetricia" data-nav="obstetricia">♀ Alto/bajo riesgo obst.</a>
+    <a href="#/perinatologia" data-nav="perinatologia">◎ Perinatología</a>
+    <hr>
+    <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
+    <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
+    <a href="#/config" data-nav="config">⚙ Configuración</a>
+  </nav>
+  <main id="view"></main>`;
+  $('#refDate').onchange = (e) => { App.ref = e.target.value || todayStr(); updateRefLabel(); route(); };
+  $('#logout').onclick = () => { Auth.logout(); location.hash = ''; showLogin(); };
+  $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
+  setupSearch(); updateRefLabel();
+  ['click', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => lastActivity = Date.now(), { passive: true }));
+  window.onhashchange = route;
+  route();
+}
+function updateRefLabel() { const l = $('#refLabel'); if (l) l.textContent = (App.ref === todayStr() ? 'Hoy ' : 'Fecha de trabajo ') + fmtD(App.ref, true); }
+
+setInterval(() => {
+  if (!Auth.user) return;
+  const min = num(Settings.get().autoLockMin) || 15;
+  if (Date.now() - lastActivity > min * 60000) { Auth.logout(); $$('.modal-bg').forEach(m => m.remove()); showLogin(); toast('Sesión cerrada por inactividad', 'warn'); }
+}, 30000);
+
+/* ------------------------------ Búsqueda ------------------------------ */
+function setupSearch() {
+  const q = $('#q'), box = $('#qres');
+  q.oninput = async () => {
+    const t = q.value.trim().toLowerCase();
+    if (t.length < 2) { box.innerHTML = ''; box.classList.remove('on'); return; }
+    const pts = await DB.all('patients');
+    const hits = pts.filter(x => [x.cama, x.apellido, x.nombre, x.hc, x.dxPrincipales, x.dxSecundarios].some(v => String(v || '').toLowerCase().includes(t))).slice(0, 12);
+    box.innerHTML = hits.length ? hits.map(x => `<a href="#/paciente/${x.id}/resumen">Cama ${h(x.cama)} · <b>${h(ptName(x))}</b> ${x.hc ? '· HC ' + h(x.hc) : ''} ${x.estado === 'Egresado' ? '<span class="badge muted">egresado</span>' : ''}<small>${h((x.dxPrincipales || '').slice(0, 90))}</small></a>`).join('') : '<p>Sin resultados</p>';
+    box.classList.add('on');
+  };
+  q.onblur = () => setTimeout(() => box.classList.remove('on'), 200);
+  q.onfocus = () => { if (q.value.trim().length >= 2) box.classList.add('on'); };
+}
+
+/* ------------------------------ Router ------------------------------ */
+const ROUTES = [
+  [/^#?\/?$/, () => viewDashboard(), 'panel'],
+  [/^#\/panel$/, () => viewDashboard(), 'panel'],
+  [/^#\/censo$/, () => viewCenso(), 'censo'],
+  [/^#\/pase$/, () => viewPase(), 'pase'],
+  [/^#\/paciente\/nuevo$/, () => viewPatient(null, 'ident'), 'nuevo'],
+  [/^#\/paciente\/([^/]+)(?:\/(\w+))?$/, m => viewPatient(m[1], m[2] || 'resumen'), 'censo'],
+  [/^#\/obstetricia$/, () => viewObsList(), 'obstetricia'],
+  [/^#\/obstetricia\/([^/]+)$/, m => viewObsForm(m[1]), 'obstetricia'],
+  [/^#\/perinatologia$/, () => viewPeriList(), 'perinatologia'],
+  [/^#\/perinatologia\/([^/]+)$/, m => viewPeriForm(m[1]), 'perinatologia'],
+  [/^#\/comparar(?:\/([^/]+))?$/, m => viewCompare(m[1]), 'comparar'],
+  [/^#\/auditoria$/, () => viewAudit(), 'auditoria'],
+  [/^#\/config$/, () => viewConfig(), 'config']
+];
+async function route() {
+  if (!Auth.user) return;
+  const hash = location.hash || '#/panel';
+  $('#side').classList.remove('open');
+  for (const [re, fn, nav] of ROUTES) {
+    const m = hash.match(re);
+    if (m) {
+      $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === nav));
+      try { await fn(m); } catch (e) { console.error(e); $('#view').innerHTML = `<div class="card err">Error: ${h(e.message)}</div>`; }
+      window.scrollTo(0, 0);
+      return;
+    }
+  }
+  location.hash = '#/panel';
+}
+const VIEW = () => $('#view');
+
+/* ============================== PANEL ============================== */
+async function viewDashboard() {
+  const ctx = await loadCtx(App.ref);
+  const pts = ctx.internados;
+  const sup = pts.map(p => { const r = latestRespDaily(ctx, p.id, App.ref); return r ? r.resp.soporte : null; });
+  const ventil = pts.filter((p, i) => isVentilated(sup[i]));
+  const nonInv = pts.filter((p, i) => isNonInvasive(sup[i]));
+  const atb = pts.filter(p => activeMeds(ctx, p.id, App.ref).some(m => m.categoria === 'Antibióticos'));
+  const cultP = pts.filter(p => list(ctx, 'cultures', p.id).some(c => c.estado === 'Pendiente'));
+  const pendP = pts.filter(p => list(ctx, 'pendings', p.id).some(x => x.estado === 'Pendiente' && x.tipo === 'proximo'));
+  const crit = pts.filter(p => p.complejidad === 'Crítico');
+  const altas = pts.filter(p => p.altaPrevista);
+  const recientes = pts.filter(p => p.fechaIngreso && diffDays(p.fechaIngreso, App.ref) <= 2 && diffDays(p.fechaIngreso, App.ref) >= 0);
+  const alerts = computeAlerts(ctx);
+  const lb = Settings.get().lastBackup;
+  const card = (n, l, k, f) => `<button class="stat ${k}" data-filter="${f || ''}"><b>${n}</b><span>${l}</span></button>`;
+
+  VIEW().innerHTML = `
+  <div class="page-head"><h1>Panel UCIN</h1><span class="muted">${fmtD(App.ref, true)}</span>
+    <div class="actions"><a class="btn primary" href="#/pase">⎙ Generar pase</a><a class="btn edit-only" href="#/paciente/nuevo">＋ Nuevo paciente</a></div></div>
+  ${!lb || diffDays(lb.slice(0, 10), todayStr()) > 3 ? `<div class="banner warn">Último respaldo: ${lb ? fmtStamp(lb) : 'nunca'}. Los datos están solo en este dispositivo: <a href="#/config">hacer un respaldo cifrado</a>.</div>` : ''}
+  <div class="stats">
+    ${card(pts.length, 'Internados', 'blue', 'all')}${card(crit.length, 'Críticos', 'red', 'crit')}${card(ventil.length, 'Ventilación invasiva', 'red', 'vent')}
+    ${card(nonInv.length, 'Soporte no invasivo', 'amber', 'noinv')}${card(atb.length, 'Con antibióticos', 'blue', 'atb')}${card(cultP.length, 'Cultivos pendientes', 'amber', 'cult')}
+    ${card(pendP.length, 'Con pendientes próximos', 'blue', 'pend')}${card(altas.length, 'Altas previstas', 'green', 'alta')}${card(recientes.length, 'Ingresos ≤48 h', 'green', 'rec')}
+  </div>
+  <div class="cols2">
+    <section class="card"><h3>Distribución por cama</h3>
+      ${pts.length ? `<div class="beds">${pts.map((p, i) => {
+        const { d } = dailyFor(ctx, p.id, App.ref), eg = Calc.egCorr(p, App.ref), na = alerts.filter(a => a.pid === p.id).length;
+        return `<a class="bed ${p.complejidad === 'Crítico' ? 'crit' : ''}" href="#/paciente/${p.id}/resumen">
+          <div class="bed-top"><b>${h(p.cama || '?')}</b>${na ? `<span class="badge amber" title="Alertas">⚑ ${na}</span>` : ''}</div>
+          <div class="bed-name">${h(ptName(p))}</div>
+          <div class="bed-meta">${eg ? 'EGc ' + h(eg.txt) : ''} ${d && has(d.peso) ? '· ' + d.peso + ' g' : ''}</div>
+          <div>${supportBadge(sup[i])} ${p.complejidad ? complexBadge(p.complejidad) : ''}</div></a>`;
+      }).join('')}</div>` : `<p class="empty-msg">No hay pacientes internados. <a href="#/paciente/nuevo" class="edit-only">Cargar el primero</a> o cargar datos de demostración en <a href="#/config">Configuración</a>.</p>`}
+    </section>
+    <section class="card"><h3>Alertas informativas <span class="count">${alerts.length}</span></h3>
+      <p class="muted small">No modifican ni suspenden tratamientos. Umbrales configurables en Configuración.</p>
+      ${alerts.length ? `<ul class="alerts">${alerts.sort((a, b) => ({ alta: 0, media: 1, info: 2 }[a.nivel] - { alta: 0, media: 1, info: 2 }[b.nivel])).map(a => `<li class="al-${a.nivel}"><a href="#/paciente/${a.pid}/resumen"><b>Cama ${h(a.cama)}</b> · ${h(a.tipo)}: ${h(a.txt)}</a></li>`).join('')}</ul>` : '<p class="empty-msg">Sin alertas.</p>'}
+      ${recientes.length ? `<h4>Ingresos recientes</h4><ul class="plain">${recientes.map(p => `<li><a href="#/paciente/${p.id}/resumen">Cama ${h(p.cama)} · ${h(ptName(p))}</a> — ingreso ${fmtD(p.fechaIngreso)}</li>`).join('')}</ul>` : ''}
+      ${altas.length ? `<h4>Altas previstas</h4><ul class="plain">${altas.sort((a, b) => a.altaPrevista.localeCompare(b.altaPrevista)).map(p => `<li><a href="#/paciente/${p.id}/resumen">Cama ${h(p.cama)} · ${h(ptName(p))}</a> — ${fmtD(p.altaPrevista)}</li>`).join('')}</ul>` : ''}
+    </section>
+  </div>`;
+  const groups = { crit, vent: ventil, noinv: nonInv, atb, cult: cultP, pend: pendP, alta: altas, rec: recientes, all: pts };
+  $$('.stat').forEach(b => b.onclick = () => {
+    const g = groups[b.dataset.filter] || [];
+    openModal(b.querySelector('span').textContent, g.length ? `<ul class="plain">${g.map(p => `<li><a href="#/paciente/${p.id}/resumen" onclick="this.closest('.modal-bg').remove()">Cama ${h(p.cama)} · ${h(ptName(p))}</a></li>`).join('')}</ul>` : '<p class="empty-msg">Ninguno.</p>');
+  });
+}
+
+/* ============================== CENSO ============================== */
+const censoFilter = { cama: '', egMin: '', egMax: '', dx: '', soporte: '', complejidad: '', sector: '', egresados: false };
+async function viewCenso() {
+  const ctx = await loadCtx(App.ref);
+  const sectors = [...new Set(ctx.patients.map(p => p.sector).filter(Boolean))];
+  VIEW().innerHTML = `<div class="page-head"><h1>Censo UCIN</h1><div class="actions"><button class="btn" id="cxls">Excel</button><a class="btn primary edit-only" href="#/paciente/nuevo">＋ Nuevo paciente</a></div></div>
+  <div class="card filters">
+    <label>Cama<input id="fc" value="${h(censoFilter.cama)}"></label>
+    <label>EG nac. desde<input id="fmin" inputmode="decimal" value="${h(censoFilter.egMin)}" placeholder="sem"></label>
+    <label>hasta<input id="fmax" inputmode="decimal" value="${h(censoFilter.egMax)}" placeholder="sem"></label>
+    <label>Diagnóstico<input id="fdx" value="${h(censoFilter.dx)}"></label>
+    <label>Soporte<select id="fsop"><option value="">Todos</option><option value="__inv">Invasivo (VMI/VAFO)</option><option value="__noinv">No invasivo</option>${CAT.soporte.map(s => `<option ${censoFilter.soporte === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+    <label>Complejidad<select id="fcx"><option value="">Todas</option>${CAT.complejidad.map(s => `<option ${censoFilter.complejidad === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+    <label>Sector<select id="fsec"><option value="">Todos</option>${sectors.map(s => `<option ${censoFilter.sector === s ? 'selected' : ''}>${h(s)}</option>`).join('')}</select></label>
+    <label class="chk"><input type="checkbox" id="feg" ${censoFilter.egresados ? 'checked' : ''}> Incluir egresados</label>
+  </div>
+  <div class="card"><div class="table-wrap"><table class="tbl" id="ctbl"></table></div></div>`;
+  if (censoFilter.soporte.startsWith('__')) $('#fsop').value = censoFilter.soporte;
+  const render = () => {
+    Object.assign(censoFilter, { cama: $('#fc').value.trim(), egMin: $('#fmin').value, egMax: $('#fmax').value, dx: $('#fdx').value.trim().toLowerCase(), soporte: $('#fsop').value, complejidad: $('#fcx').value, sector: $('#fsec').value, egresados: $('#feg').checked });
+    const rows = (censoFilter.egresados ? ctx.patients.slice().sort(bedSort) : ctx.internados).map(p => {
+      const rd = latestRespDaily(ctx, p.id, App.ref); return { p, sop: rd ? rd.resp.soporte : null, d: dailyFor(ctx, p.id, App.ref).d };
+    }).filter(({ p, sop }) => {
+      const f = censoFilter, eg = num(p.egNacSem);
+      if (f.cama && !String(p.cama || '').toLowerCase().includes(f.cama.toLowerCase())) return false;
+      if (num(f.egMin) !== null && (eg === null || eg < num(f.egMin))) return false;
+      if (num(f.egMax) !== null && (eg === null || eg > num(f.egMax))) return false;
+      if (f.dx && !((p.dxPrincipales || '') + ' ' + (p.dxSecundarios || '')).toLowerCase().includes(f.dx)) return false;
+      if (f.soporte === '__inv' && !isVentilated(sop)) return false;
+      if (f.soporte === '__noinv' && !isNonInvasive(sop)) return false;
+      if (f.soporte && !f.soporte.startsWith('__') && sop !== f.soporte) return false;
+      if (f.complejidad && p.complejidad !== f.complejidad) return false;
+      if (f.sector && p.sector !== f.sector) return false;
+      return true;
+    });
+    $('#ctbl').innerHTML = `<thead><tr><th>Cama</th><th>Paciente</th><th>HC</th><th>EG nac / PN</th><th>EG corr <i class="fx">ƒ</i></th><th>Edad <i class="fx">ƒ</i></th><th>Peso día</th><th>Soporte</th><th>Diagnósticos</th><th>Complejidad</th><th>Día int. <i class="fx">ƒ</i></th></tr></thead>
+    <tbody>${rows.map(({ p, sop, d }) => `<tr class="${p.complejidad === 'Crítico' ? 'crit' : ''} ${p.estado === 'Egresado' ? 'dim' : ''}" data-id="${p.id}">
+      <td><b>${h(p.cama)}</b>${p.sector ? `<small>${h(p.sector)}</small>` : ''}</td><td><b>${h(ptName(p))}</b>${p.estado === 'Egresado' ? ' <span class="badge muted">egresado</span>' : ''}</td><td>${h(p.hc || '')}</td>
+      <td>${has(p.egNacSem) ? `${p.egNacSem}+${p.egNacDias || 0}` : '<span class="sd">s/d</span>'} · ${has(p.pesoNac) ? p.pesoNac + ' g' : '<span class="sd">s/d</span>'}</td>
+      <td class="calcv">${h((Calc.egCorr(p, App.ref) || {}).txt || '—')}</td><td class="calcv">${h((Calc.edad(p, App.ref) || {}).txt || '—')}</td>
+      <td>${d && has(d.peso) ? d.peso + ' g' + (d.date !== App.ref ? ` <span class="stale">${fmtD(d.date)}</span>` : '') : '<span class="sd">s/d</span>'}</td>
+      <td>${supportBadge(sop)}</td><td class="dx">${h(p.dxPrincipales || '')}</td><td>${complexBadge(p.complejidad)}</td><td class="calcv">${h((Calc.dayN(p.fechaIngreso, App.ref) || {}).v ?? '—')}</td></tr>`).join('') || '<tr><td colspan="11" class="empty-msg">Sin pacientes con estos filtros.</td></tr>'}</tbody>`;
+    $$('#ctbl tbody tr[data-id]').forEach(tr => tr.onclick = () => location.hash = `#/paciente/${tr.dataset.id}/resumen`);
+    $('#cxls').onclick = () => exportSimpleExcel('Censo_UCIN', ['Cama', 'Sector', 'Paciente', 'HC', 'EG nac', 'PN (g)', 'EG corr (calc)', 'Edad días (calc)', 'Peso día (g)', 'Soporte', 'Dx principales', 'Complejidad'],
+      rows.map(({ p, sop, d }) => [p.cama, p.sector, ptName(p), p.hc, has(p.egNacSem) ? `${p.egNacSem}+${p.egNacDias || 0}` : '', num(p.pesoNac), (Calc.egCorr(p, App.ref) || {}).txt || '', (Calc.edad(p, App.ref) || {}).v ?? '', num(d && d.peso), sop || '', p.dxPrincipales || '', p.complejidad || '']));
+  };
+  $$('.filters input, .filters select').forEach(el => el.oninput = el.onchange = render);
+  render();
+}
+
+/* ============================== PASE ============================== */
+const paseOpts = { scope: 'censo', value: '' };
+async function viewPase() {
+  const ctx = await loadCtx(App.ref);
+  const pts = ctx.internados;
+  const sectors = [...new Set(pts.map(p => p.sector).filter(Boolean))];
+  VIEW().innerHTML = `<div class="page-head no-print"><h1>Pase diario</h1>
+    <div class="actions"><button class="btn" id="pPrint">⎙ Imprimir</button><button class="btn" id="pPdf">PDF</button><button class="btn" id="pXls">Excel</button></div></div>
+  <div class="card filters no-print">
+    <label>Vista<select id="pScope"><option value="censo">Censo completo UCIN</option><option value="sector">Por sector</option><option value="cama">Por cama</option><option value="paciente">Por paciente</option></select></label>
+    <label id="pValWrap">Selección<select id="pVal"></select></label>
+    <label>Hoja PDF<select id="pPage"><option value="legal">Oficio / Legal</option><option value="a4">A4</option><option value="a3">A3</option></select></label>
+    <span class="legend"><span class="ln-calc">ƒ calculado</span> · <span class="sd">s/d sin dato</span> · <span class="stale">dd/mm</span> dato de otro día · <span class="critbox"></span> crítico</span>
+  </div>
+  <div id="paseOut"></div>`;
+  $('#pScope').value = paseOpts.scope; $('#pPage').value = Settings.get().pdfPage || 'legal';
+  const fillVal = () => {
+    const s = $('#pScope').value, sel = $('#pVal');
+    $('#pValWrap').style.display = s === 'censo' ? 'none' : '';
+    const opts = s === 'sector' ? sectors.map(x => [x, x]) : s === 'cama' ? pts.map(p => [p.id, 'Cama ' + p.cama]) : s === 'paciente' ? pts.slice().sort((a, b) => ptName(a).localeCompare(ptName(b))).map(p => [p.id, ptName(p) + ' (cama ' + p.cama + ')']) : [];
+    sel.innerHTML = opts.map(([v, l]) => `<option value="${h(v)}">${h(l)}</option>`).join('') || '<option value="">(sin opciones)</option>';
+    if (opts.some(o => o[0] === paseOpts.value)) sel.value = paseOpts.value;
+  };
+  const meta = {};
+  let rows = [];
+  const render = () => {
+    paseOpts.scope = $('#pScope').value; paseOpts.value = $('#pVal').value;
+    let sel = pts;
+    if (paseOpts.scope === 'sector') sel = pts.filter(p => p.sector === paseOpts.value);
+    if (paseOpts.scope === 'cama' || paseOpts.scope === 'paciente') sel = pts.filter(p => p.id === paseOpts.value);
+    rows = sel.map(p => buildPaseRow(ctx, p));
+    Object.assign(meta, {
+      ref: App.ref, generated: new Date().toISOString(), user: Auth.user.name,
+      scope: { censo: 'Censo completo', sector: 'Sector ' + paseOpts.value, cama: 'Cama ' + (sel[0] ? sel[0].cama : ''), paciente: 'Paciente: ' + (sel[0] ? ptName(sel[0]) : '') }[paseOpts.scope],
+      scopeFile: { censo: 'censo', sector: 'sector_' + paseOpts.value, cama: 'cama_' + (sel[0] ? sel[0].cama : ''), paciente: 'cama_' + (sel[0] ? sel[0].cama : '') }[paseOpts.scope].replace(/[^\w-]+/g, '_')
+    });
+    $('#paseOut').innerHTML = `<div class="pase-doc">
+      <div class="pase-title"><h2>${h(paseTitle(meta))}</h2><span>${h(meta.scope)} · ${rows.length} paciente(s) · generado ${fmtStamp(meta.generated)} por ${h(meta.user)}</span></div>
+      ${rows.length ? `<div class="table-wrap"><table class="pase"><thead><tr>${PASE_COLS.map((c, i) => `<th>${i + 1}. ${h(c)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(r => `<tr class="${r.crit ? 'crit' : ''}">${r.cols.map((c, i) => `<td data-label="${i + 1}. ${h(PASE_COLS[i])}">${i === 0 ? `<a class="no-print-link" href="#/paciente/${r.pt.id}/resumen">` : ''}${linesHTML(c)}${i === 0 ? '</a>' : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+      : '<p class="empty-msg">No hay pacientes para esta selección.</p>'}
+      <p class="pase-foot">Confidencial — información clínica protegida (Ley 25.326). Documento de organización: no reemplaza la historia clínica.</p></div>`;
+  };
+  $('#pScope').onchange = () => { fillVal(); render(); };
+  $('#pVal').onchange = render;
+  $('#pPage').onchange = async () => { const s = Settings.get(); s.pdfPage = $('#pPage').value; await Settings.save(s, false); };
+  $('#pPrint').onclick = () => { render(); logAudit('pase', App.ref, 'impresión del pase', [{ campo: 'alcance', antes: '', despues: meta.scope }], null); window.print(); };
+  $('#pPdf').onclick = () => { render(); exportPasePDF(rows, meta); logAudit('pase', App.ref, 'exportación PDF', [{ campo: 'alcance', antes: '', despues: meta.scope }], null); };
+  $('#pXls').onclick = () => { render(); exportPaseExcel(rows, meta, ctx); logAudit('pase', App.ref, 'exportación Excel', [{ campo: 'alcance', antes: '', despues: meta.scope }], null); };
+  fillVal(); render();
+}
+
+/* ============================== PACIENTE ============================== */
+const PT_TABS = [['resumen', 'Resumen'], ['ident', 'Identificación'], ['balance', 'Peso y balance'], ['vias', 'Vías'], ['nutricion', 'Nutrición'], ['resp', 'Respiratorio'], ['tto', 'Tratamientos'], ['lab', 'Laboratorio'], ['cult', 'Cultivos y estudios'], ['pend', 'Pendientes'], ['hist', 'Historial']];
+
+async function viewPatient(id, tab) {
+  const pt = id ? await DB.get('patients', id) : null;
+  if (id && !pt) { VIEW().innerHTML = '<div class="card">Paciente no encontrado.</div>'; return; }
+  if (!pt) return renderIdent(null);
+  const ctx = await loadCtx(App.ref);
+  const eg = Calc.egCorr(pt, App.ref), ed = Calc.edad(pt, App.ref), di = Calc.dayN(pt.fechaIngreso, App.ref);
+  const { d } = dailyFor(ctx, pt.id, App.ref);
+  const rd = latestRespDaily(ctx, pt.id, App.ref);
+  const nAl = computeAlerts(ctx, pt.id).length;
+  VIEW().innerHTML = `<div class="pt-head ${pt.complejidad === 'Crítico' ? 'crit' : ''}">
+      <div class="pt-bed">${h(pt.cama || '?')}<small>${h(pt.sector || 'cama')}</small></div>
+      <div class="pt-id"><h1>${h(ptName(pt))} ${pt.estado === 'Egresado' ? '<span class="badge muted">egresado</span>' : ''}</h1>
+        <div class="pt-meta">${pt.hc ? 'HC ' + h(pt.hc) + ' · ' : ''}${has(pt.egNacSem) ? `EG nac ${pt.egNacSem}+${pt.egNacDias || 0} · ` : ''}${has(pt.pesoNac) ? `PN ${pt.pesoNac} g · ` : ''}
+          ${eg ? `<span class="calcv" title="${h(eg.f)}">EGc ${h(eg.txt)} ƒ</span> · ` : ''}${ed ? `<span class="calcv" title="${h(ed.f)}">${h(ed.txt)} ƒ</span> · ` : ''}${di ? `<span class="calcv" title="${h(di.f)}">internación ${h(di.txt)} ƒ</span>` : ''}</div>
+        <div class="pt-dx">${h(pt.dxPrincipales || '')}</div></div>
+      <div class="pt-badges">${complexBadge(pt.complejidad)} ${supportBadge(rd && rd.resp.soporte)} ${d && has(d.peso) ? badge(d.peso + ' g' + (d.date !== App.ref ? ' (' + fmtD(d.date) + ')' : ''), 'blue') : ''} ${nAl ? badge('⚑ ' + nAl + ' alertas', 'amber') : ''}</div>
+    </div>
+    <nav class="tabs">${PT_TABS.map(([k, l]) => `<a href="#/paciente/${pt.id}/${k}" class="${k === tab ? 'active' : ''}">${l}</a>`).join('')}</nav>
+    <div id="tab" class="tab-body"></div>`;
+  const T = $('#tab');
+  const fns = { resumen: tabResumen, ident: () => renderIdent(pt, T), balance: tabBalance, vias: tabVias, nutricion: tabNut, resp: tabResp, tto: tabTto, lab: tabLab, cult: tabCult, pend: tabPend, hist: tabHist };
+  await (fns[tab] || tabResumen)(pt, T, ctx);
+}
+
+function dayBar(pt, label) {
+  return `<div class="daybar"><span>${h(label)} del <b>${fmtD(App.ref, true)}</b>${App.ref !== todayStr() ? ' <span class="badge amber">no es hoy</span>' : ''}</span>
+    <label>Cambiar fecha <input type="date" value="${App.ref}" onchange="App.ref=this.value||todayStr();document.getElementById('refDate').value=App.ref;updateRefLabel();route()"></label></div>`;
+}
+async function getDaily(pid, date) { return (await DB.get('dailies', `${pid}_${date}`)) || { id: `${pid}_${date}`, patientId: pid, date }; }
+async function saveDaily(pid, date, patch) { const cur = await getDaily(pid, date); Object.assign(cur, patch); await DB.put('dailies', cur); }
+async function prevDailyWith(pid, date, key) {
+  return (await DB.byPatient('dailies', pid)).filter(x => x.date < date && x[key] && Object.values(x[key]).some(v => has(v) && !(Array.isArray(v) && !v.length))).sort((a, b) => b.date.localeCompare(a.date))[0] || null;
+}
+
+/* ---- Resumen ---- */
+async function tabResumen(pt, T, ctx) {
+  const row = buildPaseRow(ctx, pt);
+  const al = computeAlerts(ctx, pt.id);
+  T.innerHTML = `${al.length ? `<div class="card"><h3>Alertas</h3><ul class="alerts">${al.map(a => `<li class="al-${a.nivel}">${h(a.tipo)}: ${h(a.txt)}</li>`).join('')}</ul></div>` : ''}
+   <div class="summary-grid">${PASE_COLS.map((c, i) => `<section class="card sum"><h4>${i + 1}. ${h(c)}</h4>${linesHTML(row.cols[i]) || '<span class="sd">—</span>'}</section>`).join('')}</div>
+   <p class="muted small">Pase de este paciente: <a href="#/pase" onclick="paseOpts.scope='paciente';paseOpts.value='${pt.id}'">abrir en Pase diario</a> para imprimir o exportar.</p>`;
+}
+
+/* ---- Identificación ---- */
+async function renderIdent(pt, T) {
+  const isNew = !pt;
+  const obj = pt ? structuredClone(pt) : { estado: 'Internado', fechaIngreso: todayStr() };
+  const target = T || VIEW();
+  if (isNew) target.innerHTML = `<div class="page-head"><h1>Nuevo paciente</h1></div>`;
+  const box = document.createElement('div'); box.className = 'card'; target.appendChild(box);
+  const calcs = pt ? `<div class="calcs">${calcHTML('EG corregida', Calc.egCorr(pt, App.ref), 'EG al nacer y fecha de nacimiento')}${calcHTML('Edad cronológica', Calc.edad(pt, App.ref), 'fecha de nacimiento')}${calcHTML('Día de internación', Calc.dayN(pt.fechaIngreso, App.ref), 'fecha de ingreso')}</div>` : '';
+  box.innerHTML = `<form id="pf">${calcs}${formHTML(F_PATIENT, obj)}${!isNew ? `<details class="egreso"><summary>Egreso / estado</summary>${formHTML(F_EGRESO, obj)}</details>` : ''}
+    <div class="form-actions edit-only"><button class="btn primary">Guardar</button>${!isNew && Auth.can('admin') ? '<button type="button" class="btn danger" id="delPt">Eliminar paciente</button>' : ''}</div></form>`;
+  $('#pf').onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const data = readForm(box, F_PATIENT);
+      if (!isNew) Object.assign(data, readForm(box, F_EGRESO));
+      if (has(data.egNacDias) && (data.egNacDias < 0 || data.egNacDias > 6)) throw new Error('Días de EG: valor entre 0 y 6');
+      if (data.estado === 'Egresado' && !data.fechaEgreso) throw new Error('Cargue la fecha de egreso');
+      Object.assign(obj, data);
+      const saved = await DB.put('patients', obj);
+      toast('Paciente guardado');
+      location.hash = `#/paciente/${saved.id}/${isNew ? 'resumen' : 'ident'}`;
+      if (!isNew) route();
+    } catch (err) { toast(err.message, 'err'); }
+  };
+  const del = $('#delPt');
+  if (del) del.onclick = async () => {
+    if (prompt(`Para eliminar definitivamente a ${ptName(pt)} y todos sus registros escriba ELIMINAR.\n(Para un egreso normal use "Egreso / estado").`) !== 'ELIMINAR') return;
+    for (const s of PATIENT_STORES) for (const r of await DB.byPatient(s, pt.id)) await DB.del(s, r.id);
+    await DB.del('patients', pt.id); toast('Paciente eliminado'); location.hash = '#/censo';
+  };
+}
+
+/* ---- Peso y balance ---- */
+async function tabBalance(pt, T, ctx) {
+  const d = await getDaily(pt.id, App.ref);
+  const prev = prevWeighed(ctx, pt.id, App.ref);
+  T.innerHTML = `<div class="card">${dayBar(pt, 'Datos')}<form id="bf">
+    <div class="calcs">${calcHTML('Variación de peso', Calc.pesoVar(d, prev), prev ? '' : 'no hay peso previo cargado')}${calcHTML('Balance', Calc.balance(d), 'ingresos y egresos')}${calcHTML('Balance por kg', Calc.balanceKg(d), 'balance y peso')}
+      ${calcHTML('Relación I/E', Calc.relIE(d), 'ingresos y egresos')}${calcHTML('Diuresis', Calc.diuresis(d), 'diuresis, horas y peso')}${calcHTML('Ingreso hídrico real', Calc.ingresoKg(d), 'ingresos y peso')}</div>
+    ${formHTML(F_BALANCE, d)}<div class="form-actions edit-only"><button class="btn primary">Guardar día</button></div></form></div>`;
+  $('#bf').onsubmit = async (e) => { e.preventDefault(); try { await saveDaily(pt.id, App.ref, readForm(T, F_BALANCE)); toast('Guardado'); route(); } catch (err) { toast(err.message, 'err'); } };
+}
+
+/* ---- Vías ---- */
+async function tabVias(pt, T) {
+  T.innerHTML = `<div class="card" id="vl"></div><p class="muted small">Los retirados se conservan en el historial (filtro abajo).</p><label class="chk"><input type="checkbox" id="showRet"> Mostrar retirados</label>`;
+  const cfg = {
+    store: 'accesses', pid: pt.id, defs: F_ACCESS, title: 'Vías, accesos y dispositivos',
+    defaults: () => ({ estado: 'Funcionante', fechaColocacion: App.ref }),
+    rows: (it) => it.filter(a => $('#showRet') && $('#showRet').checked ? true : a.estado !== 'Retirado').sort((a, b) => (a.categoria || '').localeCompare(b.categoria || '') || (b.fechaColocacion || '').localeCompare(a.fechaColocacion || '')),
+    beforeSave: (o) => { o.categoria = CAT.dispositivo.includes(o.tipo) ? 'Dispositivo' : 'Vascular'; if (o.fechaRetiroReal && o.estado !== 'Retirado') o.estado = o.estado; },
+    cls: (a) => a.estado === 'Retirado' ? 'dim' : '',
+    row: (a) => { const dn = Calc.dayN(a.fechaColocacion, App.ref); const um = num(Settings.get().alerts.cateter.umbrales[a.tipo]);
+      return `<div><b>${h(a.tipo)}</b> ${badge(a.categoria, 'muted')} ${badge(a.estado, a.estado === 'Retirado' ? 'muted' : a.estado === 'Con dificultad' ? 'amber' : 'green')} ${a.ubicacion ? '· ' + h(a.ubicacion) : ''}
+        <div class="sub">Colocación ${a.fechaColocacion ? fmtD(a.fechaColocacion, true) : '<span class="sd">s/d</span>'} ${dn && a.estado !== 'Retirado' ? `· <span class="calcv" title="${h(dn.f)}">${dn.txt} ƒ</span>${um && dn.v >= um ? ' ' + badge('≥ umbral ' + um, 'amber') : ''}` : ''}
+        ${a.fechaRetiro ? '· retiro previsto ' + fmtD(a.fechaRetiro, true) : ''} ${a.fechaRetiroReal ? '· retirado ' + fmtD(a.fechaRetiroReal, true) : ''}</div>${a.obs ? `<div class="sub">${h(a.obs)}</div>` : ''}</div>`; }
+  };
+  await crudList($('#vl'), cfg);
+  $('#showRet').onchange = () => crudList($('#vl'), cfg);
+}
+
+/* ---- Nutrición ---- */
+async function tabNut(pt, T) {
+  const d = await getDaily(pt.id, App.ref);
+  const n = d.nut || {};
+  T.innerHTML = `<div class="card">${dayBar(pt, 'Aportes')}<div id="copyBanner"></div><form id="nf">
+    <div class="calcs">${calcHTML('Volumen total', Calc.volTotal(n), 'enteral y parenteral')}${calcHTML('GIR', Calc.gir(n), 'dextrosa % y volumen glucosado')}</div>
+    ${formHTML(F_NUT, n)}<div class="form-actions edit-only"><button type="button" class="btn" id="copyPrev">Traer del día anterior</button><button class="btn primary">Guardar aportes</button></div></form></div>`;
+  $('#copyPrev').onclick = async () => {
+    const pd = await prevDailyWith(pt.id, App.ref, 'nut');
+    if (!pd) return toast('No hay aportes cargados en días previos', 'warn');
+    $('#nf').querySelector('.grid').outerHTML = formHTML(F_NUT, pd.nut);
+    $('#copyBanner').innerHTML = `<div class="banner warn">Se copiaron los aportes del ${fmtD(pd.date, true)} como borrador. Verifique cada valor y guarde: no se guardó nada todavía.</div>`;
+  };
+  $('#nf').onsubmit = async (e) => { e.preventDefault(); try { await saveDaily(pt.id, App.ref, { nut: readForm(T, F_NUT) }); toast('Aportes guardados'); route(); } catch (err) { toast(err.message, 'err'); } };
+}
+
+/* ---- Respiratorio ---- */
+async function tabResp(pt, T) {
+  const d = await getDaily(pt.id, App.ref);
+  let r = d.resp || {};
+  T.innerHTML = `<div class="card">${dayBar(pt, 'Soporte respiratorio')}<div id="copyBanner"></div><form id="rf">
+     <div class="grid"><div class="fld w1"><label>Soporte / dispositivo <span class="req">*</span></label><select name="soporte" id="sop" ${Auth.can('edit') ? '' : 'disabled'}><option value="">—</option>${CAT.soporte.map(s => `<option ${r.soporte === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div></div>
+     <div id="params"></div><div id="common"></div>
+     <div class="form-actions edit-only"><button type="button" class="btn" id="copyPrev">Traer del día anterior</button><button class="btn primary">Guardar respiratorio</button></div></form></div>
+   <div class="card" id="gases"></div>`;
+  const renderParams = (obj) => {
+    const sop = $('#sop').value;
+    $('#params').innerHTML = sop ? `<h4 class="sec">Parámetros · ${h(sop)}</h4>` + formHTML(respParamDefs(sop), obj) : '<p class="muted small">Seleccione el soporte para ver sus parámetros.</p>';
+    $('#common').innerHTML = formHTML(F_RESP_COMMON, obj);
+  };
+  $('#sop').onchange = () => { const cur = collect(true); renderParams(cur); };
+  const collect = (loose) => {
+    const sop = $('#sop').value;
+    if (!sop && !loose) throw new Error('Seleccione el soporte respiratorio');
+    const defs = [...respParamDefs(sop), ...F_RESP_COMMON];
+    const o = loose ? Object.fromEntries(defs.map(dd => { const el = $(`[name="${dd.k}"]`, T); return [dd.k, el ? el.value : null]; })) : readForm(T, defs);
+    o.soporte = sop; return o;
+  };
+  renderParams(r);
+  $('#copyPrev').onclick = async () => {
+    const pd = await prevDailyWith(pt.id, App.ref, 'resp');
+    if (!pd) return toast('No hay datos respiratorios en días previos', 'warn');
+    $('#sop').value = pd.resp.soporte || ''; renderParams(pd.resp);
+    $('#copyBanner').innerHTML = `<div class="banner warn">Se copiaron los datos respiratorios del ${fmtD(pd.date, true)} como borrador. Verifique y guarde: no se guardó nada todavía.</div>`;
+  };
+  $('#rf').onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const o = collect(false);
+      const prevD = await prevDailyWith(pt.id, App.ref, 'resp');
+      const paramsChanged = prevD && JSON.stringify(respParamDefs(o.soporte).map(x => o[x.k])) !== JSON.stringify(respParamDefs(o.soporte).map(x => prevD.resp[x.k] ?? null)) || (prevD && prevD.resp.soporte !== o.soporte);
+      if (paramsChanged && !o.ultMod && confirm('Los parámetros cambiaron respecto al último registro. ¿Registrar hoy como fecha de última modificación?')) o.ultMod = App.ref;
+      await saveDaily(pt.id, App.ref, { resp: o }); toast('Respiratorio guardado'); route();
+    } catch (err) { toast(err.message, 'err'); }
+  };
+  await labList($('#gases'), pt, 'gas');
+}
+
+/* ---- Laboratorio y gases ---- */
+async function labList(box, pt, tipo) {
+  const ro = !Auth.can('edit');
+  const all = (await DB.byPatient('labs', pt.id)).filter(l => l.tipo === tipo).sort((a, b) => b.dt.localeCompare(a.dt));
+  const showAll = box.dataset.all === '1';
+  const days = last3Days(App.ref);
+  const items = showAll ? all : all.filter(l => days.includes(l.dt.slice(0, 10)));
+  const fields = tipo === 'gas' ? GAS_FIELDS : LAB_FIELDS;
+  const used = fields.filter(f => items.some(l => has(l.v[f[0]])));
+  box.innerHTML = `<div class="list-head"><h4>${tipo === 'gas' ? 'Estado ácido-base (gases)' : 'Laboratorio'} <span class="count">${items.length}${showAll ? '' : ' · últimos 3 días'}</span></h4>
+    ${ro ? '' : `<button class="btn primary sm" data-add>+ ${tipo === 'gas' ? 'Gas' : 'Laboratorio'}</button>`}
+    <label class="chk"><input type="checkbox" data-all ${showAll ? 'checked' : ''}> Historial completo (${all.length})</label></div>
+    ${tipo === 'lab' ? '<p class="muted small">Los gases se registran y visualizan en la pestaña Respiratorio. No se marcan valores como normales/patológicos.</p>' : ''}
+    ${items.length ? `<div class="table-wrap"><table class="tbl lab"><thead><tr><th>Parámetro</th>${items.map(l => `<th class="lab-col" data-id="${l.id}" title="Editar">${fmtDT(l.dt)}${tipo === 'gas' ? `<small>${h(l.muestra || '')}</small>` : ''}</th>`).join('')}</tr></thead>
+      <tbody>${used.map(f => `<tr><td>${h(f[1])} <small>${h(f[2])}</small></td>${items.map(l => `<td>${has(l.v[f[0]]) ? h(l.v[f[0]]) : ''}</td>`).join('')}</tr>`).join('')}
+      ${items.some(l => l.otros) ? `<tr><td>Otros / obs.</td>${items.map(l => `<td class="small">${h(l.otros || '')}</td>`).join('')}</tr>` : ''}</tbody></table></div>
+      <p class="muted small">Toque la fecha de una columna para ${ro ? 'ver' : 'editar o eliminar'} ese registro.</p>` : '<p class="empty-msg">Sin registros en el período.</p>'}`;
+  $('[data-all]', box).onchange = (e) => { box.dataset.all = e.target.checked ? '1' : ''; labList(box, pt, tipo); };
+  const edit = (l) => {
+    const obj = l ? structuredClone(l) : { patientId: pt.id, tipo, dt: App.ref === todayStr() ? nowLocalDT() : App.ref + 'T06:00', v: {} };
+    const groups = tipo === 'gas' ? [{ g: 'Gasometría', f: GAS_FIELDS }] : LAB_GROUPS;
+    const html = `<div class="grid">${fieldHTML({ k: 'dt', l: 'Fecha y hora del resultado', t: 'dt', req: true }, obj.dt, ro)}
+      ${tipo === 'gas' ? fieldHTML({ k: 'muestra', l: 'Tipo de muestra', t: 'sel', o: CAT.muestraGas, req: true }, obj.muestra, ro) : ''}</div>
+      ${groups.map(g => `<h4 class="sec">${h(g.g)}</h4><div class="grid g4">${g.f.map(([k, lab, u]) => fieldHTML({ k: 'v_' + k, l: lab, u, t: 'num' }, obj.v[k], ro)).join('')}</div>`).join('')}
+      <div class="grid">${fieldHTML({ k: 'otros', l: tipo === 'gas' ? 'Observaciones (FiO2 al momento, etc.)' : 'Otros estudios / observaciones', t: 'area', w: 3 }, obj.otros, ro)}</div>
+      ${l && !ro ? '<button type="button" class="btn danger sm" data-dellab>Eliminar este registro</button>' : ''}`;
+    const m = openModal((l ? 'Editar ' : 'Nuevo ') + (tipo === 'gas' ? 'gas' : 'laboratorio'), html, {
+      wide: true, onSave: async (mm) => {
+        const defs = [{ k: 'dt', l: 'Fecha y hora', t: 'dt', req: true }, ...(tipo === 'gas' ? [{ k: 'muestra', l: 'Tipo de muestra', req: true }] : []), { k: 'otros', l: 'Otros' }, ...fields.map(([k, lab]) => ({ k: 'v_' + k, l: lab, t: 'num' }))];
+        const data = readForm(mm, defs);
+        obj.dt = data.dt; obj.muestra = data.muestra || null; obj.otros = data.otros; obj.v = {};
+        fields.forEach(([k]) => { if (has(data['v_' + k])) obj.v[k] = data['v_' + k]; });
+        if (!Object.keys(obj.v).length && !obj.otros) throw new Error('No se cargó ningún valor');
+        await DB.put('labs', obj); toast('Guardado'); labList(box, pt, tipo);
+      }
+    });
+    const dl = $('[data-dellab]', m);
+    if (dl) dl.onclick = async () => { if (!await confirmBox('¿Eliminar este registro? Quedará en la auditoría.')) return; await DB.del('labs', l.id); m.remove(); toast('Eliminado'); labList(box, pt, tipo); };
+  };
+  const add = $('[data-add]', box); if (add) add.onclick = () => edit(null);
+  $$('.lab-col', box).forEach(th => th.onclick = () => edit(all.find(x => x.id === th.dataset.id)));
+}
+async function tabLab(pt, T) { T.innerHTML = '<div class="card" id="labs"></div>'; await labList($('#labs'), pt, 'lab'); }
+
+/* ---- Tratamientos ---- */
+async function tabTto(pt, T) {
+  T.innerHTML = `<div class="banner info">Las alertas son informativas: la aplicación nunca modifica, suspende ni finaliza tratamientos por sí sola.</div>
+    <div class="card" id="ml"></div><label class="chk"><input type="checkbox" id="showInact"> Mostrar suspendidos / finalizados</label>`;
+  const cfg = {
+    store: 'meds', pid: pt.id, defs: F_MED, title: 'Tratamientos', wide: true,
+    defaults: () => ({ estado: 'Activo', inicio: App.ref }),
+    rows: (it) => it.filter(m => $('#showInact') && $('#showInact').checked ? true : m.estado === 'Activo').sort((a, b) => CAT.catMed.indexOf(a.categoria) - CAT.catMed.indexOf(b.categoria) || (a.nombre || '').localeCompare(b.nombre || '')),
+    cls: (m) => m.estado !== 'Activo' ? 'dim' : '',
+    row: (m) => {
+      const dn = Calc.dayN(m.inicio, App.ref), fin = Calc.medFin(m), dur = num(m.duracion);
+      const left = fin ? diffDays(App.ref, fin.v) : null;
+      const al = m.estado === 'Activo' && left !== null ? (left < 0 ? badge('fin superado: verificar', 'red') : left <= num(Settings.get().alerts.medFin.dias) ? badge(left === 0 ? 'finaliza hoy' : 'finaliza ' + fmtD(fin.v), 'amber') : '') : '';
+      return `<div><span class="badge muted">${h(m.categoria)}</span> <b>${h(m.nombre)}</b> ${h(m.dosis || '')} ${h(m.unidad === 'Otra' ? m.unidadOtra || '' : m.unidad || '')} ${m.intervalo ? 'c/' + h(m.intervalo) : ''} ${h(m.via || '')} ${badge(m.estado, m.estado === 'Activo' ? 'green' : 'muted')} ${al}
+        <div class="sub">Inicio ${m.inicio ? fmtD(m.inicio, true) : '<span class="sd">s/d</span>'} ${dn && m.estado === 'Activo' ? `· <span class="calcv" title="${h(dn.f)}">${dn.txt}${dur ? '/' + dur : ''} ƒ</span>` : ''}
+        ${fin ? `· fin <span class="${fin.loaded ? '' : 'calcv'}" title="${h(fin.f)}">${fmtD(fin.v, true)}${fin.loaded ? '' : ' ƒ'}</span>` : ''} ${m.fechaSuspension ? '· suspendido ' + fmtD(m.fechaSuspension, true) : ''}</div>${m.obs ? `<div class="sub">${h(m.obs)}</div>` : ''}</div>`;
+    },
+    beforeSave: (o) => { if (o.estado !== 'Activo' && !o.fechaSuspension && !o.fin) o.fechaSuspension = App.ref; }
+  };
+  await crudList($('#ml'), cfg);
+  $('#showInact').onchange = () => crudList($('#ml'), cfg);
+}
+
+/* ---- Cultivos y estudios ---- */
+async function tabCult(pt, T) {
+  T.innerHTML = `<div class="card" id="cl"></div><div class="card" id="sl"></div>`;
+  await crudList($('#cl'), {
+    store: 'cultures', pid: pt.id, defs: F_CULT, title: 'Cultivos',
+    defaults: () => ({ estado: 'Pendiente', fecha: App.ref }),
+    rows: (it) => it.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')),
+    row: (c) => `<div><b>${h(c.tipo)}</b> ${c.material ? '(' + h(c.material) + ')' : ''} · ${fmtD(c.fecha, true)} ${badge(c.estado, { Pendiente: 'amber', Positivo: 'red', Negativo: 'green' }[c.estado])}
+      ${c.microorganismo ? `<div class="sub"><b>${h(c.microorganismo)}</b></div>` : ''}${c.resultado ? `<div class="sub">${h(c.resultado)}</div>` : ''}${c.antibiograma ? `<div class="sub">ATB: ${h(c.antibiograma)}</div>` : ''}</div>`
+  });
+  let pendingImg;
+  await crudList($('#sl'), {
+    store: 'studies', pid: pt.id, defs: F_STUDY, title: 'Estudios complementarios', wide: true,
+    defaults: () => ({ fecha: App.ref }),
+    rows: (it) => it.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')),
+    extraForm: (o) => `<div class="img-field"><label>Imagen (Rx, eco, informe) ${Auth.can('edit') ? '<input type="file" accept="image/*" capture="environment" data-img>' : ''}</label>
+      <div data-prev>${o.imagen ? `<img src="${o.imagen}" class="thumb-lg">` : '<span class="muted small">Sin imagen</span>'}</div>${o.imagen && Auth.can('edit') ? '<label class="chk"><input type="checkbox" data-rmimg> Quitar imagen</label>' : ''}</div>`,
+    onOpen: (m) => { pendingImg = undefined; const inp = $('[data-img]', m); if (inp) inp.onchange = async () => { const f = inp.files[0]; if (!f) return; pendingImg = await fileToImage(f); $('[data-prev]', m).innerHTML = `<img src="${pendingImg}" class="thumb-lg">`; }; },
+    beforeSave: (o, m) => { if (pendingImg) o.imagen = pendingImg; const rm = $('[data-rmimg]', m); if (rm && rm.checked) o.imagen = null; },
+    row: (s) => `<div class="study">${s.imagen ? `<img src="${s.imagen}" class="thumb" data-zoom>` : ''}<div><b>${h(s.tipo === 'Otro' ? s.otroTipo || 'Otro' : s.tipo)}</b> · ${s.fecha ? fmtD(s.fecha, true) : '<span class="sd">s/d</span>'}
+      <div class="sub">${s.resultado ? h(s.resultado) : '<span class="sd">sin resultado cargado</span>'}</div>${s.obs ? `<div class="sub">${h(s.obs)}</div>` : ''}</div></div>`,
+    onRender: (c) => $$('[data-zoom]', c).forEach(img => img.onclick = (e) => { e.stopPropagation(); openModal('Imagen', `<img src="${img.src}" class="full-img">`, { wide: true }); })
+  });
+}
+
+/* ---- Pendientes ---- */
+async function tabPend(pt, T) {
+  const d = await getDaily(pt.id, App.ref);
+  T.innerHTML = `<div class="card">${dayBar(pt, 'Indicaciones especiales para la próxima guardia')}
+      <form id="gf">${formHTML([{ k: 'guardia', l: 'Indicaciones para la guardia', t: 'area', w: 3, rows: 3 }], d)}<div class="form-actions edit-only"><button class="btn primary">Guardar indicaciones</button></div></form></div>
+    <div class="cols2"><div class="card" id="pp"></div><div class="card" id="pa"></div></div>
+    <label class="chk"><input type="checkbox" id="showDone"> Mostrar realizados / cancelados</label>`;
+  $('#gf').onsubmit = async (e) => { e.preventDefault(); await saveDaily(pt.id, App.ref, readForm(T.querySelector('#gf'), [{ k: 'guardia', l: 'g' }])); toast('Guardado'); };
+  const mk = (tipo, title, el) => ({
+    store: 'pendings', pid: pt.id, defs: fPend(tipo), title,
+    defaults: () => ({ tipo, estado: 'Pendiente', prioridad: 'Media', fecha: tipo === 'proximo' ? App.ref : null }),
+    rows: (it) => it.filter(x => x.tipo === tipo && ($('#showDone').checked || x.estado === 'Pendiente')).sort((a, b) => (a.fecha || '9').localeCompare(b.fecha || '9')),
+    cls: (x) => x.estado !== 'Pendiente' ? 'dim' : '',
+    row: (x) => { const dd = x.fecha ? diffDays(App.ref, x.fecha) : null;
+      return `<div>${x.estado === 'Pendiente' && Auth.can('edit') ? `<button class="tick" data-done="${x.id}" title="Marcar realizado">✓</button>` : ''}<b>${h(x.descripcion)}</b> ${badge(x.prioridad, x.prioridad === 'Alta' ? 'red' : x.prioridad === 'Media' ? 'amber' : 'muted')} ${x.estado !== 'Pendiente' ? badge(x.estado, 'muted') : ''}
+      <div class="sub">${x.categoria ? h(x.categoria) + ' · ' : ''}${x.fecha ? fmtD(x.fecha, true) + (x.estado === 'Pendiente' && dd < 0 ? ' ' + badge('vencido', 'red') : '') : 'sin fecha'}</div>${x.obs ? `<div class="sub">${h(x.obs)}</div>` : ''}</div>`; },
+    onRender: (c) => $$('[data-done]', c).forEach(b => b.onclick = async (e) => { e.stopPropagation(); const it = await DB.get('pendings', b.dataset.done); it.estado = 'Realizado'; it.fechaRealizado = App.ref; await DB.put('pendings', it); toast('Marcado como realizado'); crudList(el, mk(tipo, title, el)); }),
+    after: () => crudList(el, mk(tipo, title, el))
+  });
+  await crudList($('#pp'), mk('proximo', 'Pendientes próximos (24-48 h)', $('#pp')));
+  await crudList($('#pa'), mk('alejado', 'Pendientes alejados', $('#pa')));
+  $('#showDone').onchange = () => { crudList($('#pp'), mk('proximo', 'Pendientes próximos (24-48 h)', $('#pp'))); crudList($('#pa'), mk('alejado', 'Pendientes alejados', $('#pa'))); };
+}
+
+/* ---- Historial ---- */
+async function tabHist(pt, T, ctx) {
+  const ds = list(ctx, 'dailies', pt.id).slice().sort((a, b) => b.date.localeCompare(a.date));
+  const aud = (await DB.all('audit')).filter(a => a.patientId === pt.id && a.entity === 'patients' && a.changes && a.changes.some(c => /^dx/.test(c.campo))).sort((a, b) => b.ts.localeCompare(a.ts));
+  const meds = list(ctx, 'meds', pt.id).slice().sort((a, b) => (b.inicio || '').localeCompare(a.inicio || ''));
+  T.innerHTML = `<div class="card"><div class="list-head"><h4>Evolución diaria</h4><a class="btn sm" href="#/comparar/${pt.id}">⇄ Comparar dos fechas</a></div>
+    ${ds.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Peso</th><th>Var. ƒ</th><th>Balance ƒ</th><th>Diuresis ƒ</th><th>Soporte</th><th>FiO2</th><th>PEEP/MAP</th><th>Vol total ƒ</th><th>Kcal</th><th>Prot</th></tr></thead><tbody>
+    ${ds.map(d => { const pv = prevWeighed(ctx, pt.id, d.date), r = d.resp || {}, n = d.nut || {}; const c = (x) => x ? `<span class="calcv" title="${h(x.f)}">${h(x.txt)}</span>` : ''; return `<tr><td>${fmtD(d.date, true)}</td><td>${d.peso ?? ''}</td><td>${c(Calc.pesoVar(d, pv))}</td><td>${c(Calc.balance(d))}</td><td>${c(Calc.diuresis(d))}</td><td>${h(r.soporte || '')}</td><td>${r.fio2 ?? ''}</td><td>${[r.peep, r.map].filter(has).join(' / ')}</td><td>${c(Calc.volTotal(n))}</td><td>${n.kcal ?? ''}</td><td>${n.prot ?? ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="empty-msg">Sin registros diarios.</p>'}</div>
+    <div class="cols2"><div class="card"><h4>Cambios de diagnósticos</h4>${aud.length ? `<ul class="plain">${aud.map(a => `<li><small>${fmtStamp(a.ts)} · ${h(a.userName || a.user)}</small>${a.changes.filter(c => /^dx/.test(c.campo)).map(c => `<div class="sub"><b>${c.campo === 'dxPrincipales' ? 'Principales' : 'Secundarios'}:</b> ${h(c.despues)} <span class="muted">(antes: ${h(c.antes)})</span></div>`).join('')}</li>`).join('')}</ul>` : '<p class="empty-msg">Sin cambios registrados.</p>'}</div>
+    <div class="card"><h4>Historial de tratamientos</h4>${meds.length ? `<ul class="plain">${meds.map(m => `<li><b>${h(m.nombre)}</b> ${badge(m.estado, m.estado === 'Activo' ? 'green' : 'muted')} <small>${m.inicio ? fmtD(m.inicio, true) : '?'} → ${m.fechaSuspension ? fmtD(m.fechaSuspension, true) : m.fin ? fmtD(m.fin, true) : '…'}</small></li>`).join('')}</ul>` : '<p class="empty-msg">Sin tratamientos.</p>'}</div></div>`;
+}
+
+/* ============================== COMPARAR ============================== */
+async function viewCompare(pid) {
+  const pts = (await DB.all('patients')).sort(bedSort);
+  const sel = pid || (pts[0] && pts[0].id) || '';
+  VIEW().innerHTML = `<div class="page-head"><h1>Comparar evolución entre dos fechas</h1></div>
+   <div class="card filters"><label>Paciente<select id="cp">${pts.map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>Cama ${h(p.cama)} · ${h(ptName(p))}</option>`).join('')}</select></label>
+   <label>Fecha A<input type="date" id="ca" value="${addDays(App.ref, -3)}"></label><label>Fecha B<input type="date" id="cb" value="${App.ref}"></label></div>
+   <div class="card" id="cout"></div>`;
+  const render = async () => {
+    const id = $('#cp').value; if (!id) { $('#cout').innerHTML = '<p class="empty-msg">No hay pacientes.</p>'; return; }
+    const A = $('#ca').value, B = $('#cb').value;
+    const ctxA = await loadCtx(A), ctxB = await loadCtx(B), pt = ctxA.patients.find(p => p.id === id);
+    const snap = (ctx, date) => {
+      const d = list(ctx, 'dailies', id).find(x => x.date === date) || {};
+      const r = d.resp || {}, n = d.nut || {};
+      const labDay = (k) => { const l = list(ctx, 'labs', id).filter(x => x.tipo === 'lab' && x.dt.slice(0, 10) <= date && has(x.v[k])).sort((a, b) => b.dt.localeCompare(a.dt))[0]; return l ? { v: l.v[k], dt: l.dt } : null; };
+      const gas = list(ctx, 'labs', id).filter(x => x.tipo === 'gas' && x.dt.slice(0, 10) <= date).sort((a, b) => b.dt.localeCompare(a.dt))[0];
+      const rows = [
+        ['EG corregida ƒ', (Calc.egCorr(pt, date) || {}).txt], ['Peso (g)', d.peso], ['Balance (ml) ƒ', (Calc.balance(d) || {}).v], ['Diuresis (ml/kg/h) ƒ', Calc.diuresis(d) ? r2(Calc.diuresis(d).v) : null],
+        ['Soporte', r.soporte], ['FiO2 (%)', r.fio2], ['PEEP', r.peep], ['PIP', r.pip], ['MAP', r.map],
+        ['Vol total (ml/kg/d) ƒ', (Calc.volTotal(n) || {}).v], ['Kcal/kg/d', n.kcal], ['Prot g/kg/d', n.prot], ['GIR ƒ', Calc.gir(n) ? r2(Calc.gir(n).v) : null]
+      ];
+      ['hb', 'plaq', 'na', 'k', 'crea', 'bt', 'pcr'].forEach(k => { const f = LAB_FIELDS.find(x => x[0] === k), v = labDay(k); rows.push([`${f[1]} (${f[2]}) — último ≤ fecha`, v ? v.v : null, v ? v.dt : null]); });
+      GAS_FIELDS.slice(0, 5).forEach(([k, l]) => rows.push([`Gas ${l} — último ≤ fecha`, gas && has(gas.v[k]) ? gas.v[k] : null, gas ? gas.dt : null]));
+      rows.push(['Tratamientos activos', list(ctx, 'meds', id).filter(m => m.inicio && m.inicio <= date && (!(m.fechaSuspension || m.fin) || (m.fechaSuspension || m.fin) >= date)).map(m => m.nombre).join(', ')]);
+      return rows;
+    };
+    const sa = snap(ctxA, A), sb = snap(ctxB, B);
+    $('#cout').innerHTML = `<div class="table-wrap"><table class="tbl cmp"><thead><tr><th>Parámetro</th><th>${fmtD(A, true)}</th><th>${fmtD(B, true)}</th><th>Diferencia B − A ƒ</th></tr></thead><tbody>
+      ${sa.map((r, i) => { const a = sa[i][1], b = sb[i][1]; const na = num(a), nb = num(b); return `<tr><td>${h(r[0])}</td><td>${has(a) ? h(a) : '<span class="sd">s/d</span>'}${sa[i][2] ? ` <small class="muted">${fmtDT(sa[i][2])}</small>` : ''}</td><td>${has(b) ? h(b) : '<span class="sd">s/d</span>'}${sb[i][2] ? ` <small class="muted">${fmtDT(sb[i][2])}</small>` : ''}</td><td class="calcv">${na !== null && nb !== null && typeof a !== 'string' ? signed(nb - na, 2) : ''}</td></tr>`; }).join('')}</tbody></table></div>
+      <p class="muted small">La diferencia es aritmética (B − A); no implica interpretación clínica. "Tratamientos activos" según fechas de inicio/fin/suspensión cargadas.</p>`;
+  };
+  ['#cp', '#ca', '#cb'].forEach(s => $(s).onchange = render);
+  render();
+}
+
+/* ============================== AUDITORÍA ============================== */
+async function viewAudit() {
+  const all = (await DB.all('audit')).sort((a, b) => b.ts.localeCompare(a.ts));
+  const pts = await DB.all('patients'); const pmap = Object.fromEntries(pts.map(p => [p.id, p]));
+  const ENT = { patients: 'Paciente', dailies: 'Datos diarios', accesses: 'Vías', meds: 'Tratamientos', labs: 'Laboratorio', cultures: 'Cultivos', studies: 'Estudios', pendings: 'Pendientes', obstetric: 'Obstetricia', perinatal: 'Perinatología', users: 'Usuarios', settings: 'Configuración' };
+  VIEW().innerHTML = `<div class="page-head"><h1>Registro de modificaciones</h1><div class="actions"><button class="btn" id="axls">Excel</button></div></div>
+   <div class="card filters"><label>Paciente<select id="ap"><option value="">Todos</option>${pts.sort(bedSort).map(p => `<option value="${p.id}">Cama ${h(p.cama)} · ${h(ptName(p))}</option>`).join('')}</select></label>
+   <label>Usuario<select id="au"><option value="">Todos</option>${[...new Set(all.map(a => a.user))].map(u => `<option>${h(u)}</option>`).join('')}</select></label>
+   <label>Texto<input id="at"></label></div><div class="card"><div class="table-wrap"><table class="tbl" id="atbl"></table></div></div>`;
+  let rows = [];
+  const render = () => {
+    const pid = $('#ap').value, u = $('#au').value, t = $('#at').value.toLowerCase();
+    rows = all.filter(a => (!pid || a.patientId === pid) && (!u || a.user === u) && (!t || JSON.stringify(a).toLowerCase().includes(t))).slice(0, 1000);
+    $('#atbl').innerHTML = `<thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th><th>Registro</th><th>Paciente</th><th>Cambios</th></tr></thead><tbody>
+      ${rows.map(a => `<tr><td>${fmtStamp(a.ts)}</td><td>${h(a.userName || a.user)}</td><td>${h(a.action)}</td><td>${h(ENT[a.entity] || a.entity)}</td><td>${a.patientId && pmap[a.patientId] ? 'Cama ' + h(pmap[a.patientId].cama) + ' · ' + h(ptName(pmap[a.patientId])) : ''}</td>
+      <td class="small">${(a.changes || []).slice(0, 12).map(c => `<div><b>${h(c.campo)}</b>: ${h(c.antes)} → ${h(c.despues)}</div>`).join('')}${(a.changes || []).length > 12 ? '…' : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="empty-msg">Sin registros.</td></tr>'}</tbody>`;
+  };
+  ['#ap', '#au', '#at'].forEach(s => $(s).oninput = $(s).onchange = render);
+  $('#axls').onclick = () => exportSimpleExcel('Auditoria', ['Fecha y hora', 'Usuario', 'Acción', 'Registro', 'Paciente', 'Cambios'], rows.map(a => [fmtStamp(a.ts), a.user, a.action, ENT[a.entity] || a.entity, a.patientId && pmap[a.patientId] ? ptName(pmap[a.patientId]) : '', (a.changes || []).map(c => `${c.campo}: ${c.antes} -> ${c.despues}`).join(' | ')]));
+  render();
+}

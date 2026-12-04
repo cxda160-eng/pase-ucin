@@ -1,0 +1,175 @@
+/* =========================================================================
+   Pase UCIN — utilidades de fecha, catálogos y CÁLCULOS VERIFICABLES
+   Regla: un cálculo solo se hace si todos sus datos de entrada están cargados.
+   Cada cálculo devuelve { v (valor), txt (texto), f (fórmula con números) }.
+   ========================================================================= */
+'use strict';
+
+/* ------------------------------- Fechas ------------------------------- */
+function pad(n) { return String(n).padStart(2, '0'); }
+function todayStr() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+function nowLocalDT() { const d = new Date(); return `${todayStr()}T${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function dateParts(s) { const [y, m, d] = s.slice(0, 10).split('-').map(Number); return [y, m, d]; }
+function diffDays(a, b) { // días calendario entre a y b (b - a)
+  if (!a || !b) return null;
+  const [y1, m1, d1] = dateParts(a), [y2, m2, d2] = dateParts(b);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 864e5);
+}
+function addDays(s, n) { const [y, m, d] = dateParts(s); const t = new Date(Date.UTC(y, m - 1, d + n)); return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`; }
+function fmtD(s, year = false) { if (!s) return ''; const [y, m, d] = dateParts(s); return year ? `${pad(d)}/${pad(m)}/${y}` : `${pad(d)}/${pad(m)}`; }
+function fmtDT(s) { if (!s) return ''; const t = s.length > 10 ? s.slice(11, 16) : ''; return fmtD(s) + (t ? ' ' + t : ''); }
+function fmtStamp(iso) { const d = new Date(iso); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function hoursUntil(dateStr, refStr) { return diffDays(refStr, dateStr) * 24; }
+
+/* ------------------------------ Números ------------------------------ */
+function num(v) { if (v === null || v === undefined || v === '') return null; const n = Number(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; }
+function has(v) { return v !== null && v !== undefined && v !== ''; }
+function r1(n) { return Math.round(n * 10) / 10; }
+function r2(n) { return Math.round(n * 100) / 100; }
+function signed(n, dec = 1) { const v = dec === 0 ? Math.round(n) : (dec === 1 ? r1(n) : r2(n)); return (v > 0 ? '+' : '') + v; }
+
+/* ------------------------------ Catálogos ------------------------------ */
+const CAT = {
+  complejidad: ['Crítico', 'Alta', 'Intermedia', 'Baja'],
+  soporte: ['Aire ambiente', 'Cánula nasal', 'CNAF', 'CPAP', 'VNI', 'VMI', 'VAFO', 'Otro'],
+  soporteInvasivo: ['VMI', 'VAFO'],
+  soporteNoInvasivo: ['Cánula nasal', 'CNAF', 'CPAP', 'VNI'],
+  modVMI: ['SIMV', 'SIMV + PS', 'A/C (SIPPV)', 'A/C + VG', 'SIMV + VG', 'PSV', 'PSV + VG', 'PRVC', 'NAVA', 'Otra'],
+  modVNI: ['NIPPV', 'SNIPPV', 'BiPAP', 'NIV-NAVA', 'Otra'],
+  tipoAlim: ['Ayuno', 'NPT', 'Leche humana', 'Leche humana fortificada', 'Leche de banco', 'Fórmula de prematuros', 'Fórmula de término', 'Fórmula especial', 'Otra'],
+  accesoVascular: ['CUV', 'CUA', 'PICC', 'CVC percutáneo', 'CVC quirúrgico', 'Vía periférica', 'Línea arterial periférica', 'Otro acceso vascular'],
+  dispositivo: ['TET', 'SOG', 'SNG', 'Gastrostomía', 'Sonda vesical', 'Drenaje pleural', 'Drenaje peritoneal', 'Ostomía', 'Otro dispositivo'],
+  estadoAcceso: ['Funcionante', 'Con dificultad', 'Retirado'],
+  catMed: ['Antibióticos', 'Antifúngicos', 'Cafeína', 'Diuréticos', 'Drogas vasoactivas', 'Sedoanalgesia', 'Corticoides', 'Vitaminas y suplementos', 'Otros'],
+  unidadMed: ['mg/kg/dosis', 'mg/kg/día', 'mcg/kg/min', 'mcg/kg/h', 'mg/kg/h', 'UI/kg/dosis', 'UI/kg/día', 'mEq/kg/día', 'ml/kg/dosis', 'mg/dosis', 'Otra'],
+  viaMed: ['EV', 'VO / SOG', 'IM', 'SC', 'Inhalatoria', 'Tópica', 'Intratraqueal', 'Otra'],
+  estadoMed: ['Activo', 'Suspendido', 'Finalizado'],
+  tipoCultivo: ['Hemocultivo', 'Urocultivo', 'Cultivo de secreción traqueal', 'Cultivo de catéter', 'LCR', 'Hisopado', 'Otro material'],
+  estadoCultivo: ['Pendiente', 'Negativo', 'Positivo'],
+  tipoEstudio: ['Ecocardiograma', 'Ecografía cerebral', 'Ecografía abdominal', 'Radiografía', 'ECG', 'EEG / aEEG', 'Fondo de ojo', 'Otro'],
+  catPendProx: ['Laboratorio', 'Estudio', 'Interconsulta', 'Procedimiento', 'Control', 'Otro'],
+  catPendLejos: ['Vacunación', 'Screening neonatal (pesquisa metabólica)', 'Pesquisa auditiva (OEA/PEAT)', 'Fondo de ojo (ROP)', 'Potenciales evocados', 'Ecografía de control', 'Seguimiento / consultorio', 'Otro'],
+  prioridad: ['Alta', 'Media', 'Baja'],
+  estadoPend: ['Pendiente', 'Realizado', 'Cancelado'],
+  grupoFactor: ['', '0+', '0−', 'A+', 'A−', 'B+', 'B−', 'AB+', 'AB−'],
+  muestraGas: ['Arterial', 'Venosa', 'Capilar'],
+  egreso: ['Alta', 'Traslado', 'Óbito', 'Otro']
+};
+
+/* Laboratorios (sin gases). Unidades editables aquí si su laboratorio usa otras. */
+const LAB_GROUPS = [
+  { g: 'Hemograma', f: [['hb', 'Hb', 'g/dL'], ['hto', 'Hto', '%'], ['gb', 'GB', '/mm³'], ['neut', 'Neutrófilos', '%'], ['linf', 'Linfocitos', '%'], ['cay', 'Cayados', '%'], ['plaq', 'Plaquetas', '/mm³']] },
+  { g: 'Ionograma y minerales', f: [['na', 'Na', 'mEq/L'], ['k', 'K', 'mEq/L'], ['cl', 'Cl', 'mEq/L'], ['ca', 'Ca total', 'mg/dL'], ['cai', 'Ca iónico', 'mmol/L'], ['p', 'P', 'mg/dL'], ['mg', 'Mg', 'mg/dL']] },
+  { g: 'Metabólico y renal', f: [['glu', 'Glucemia', 'mg/dL'], ['urea', 'Urea', 'mg/dL'], ['crea', 'Creatinina', 'mg/dL'], ['lact', 'Lactato', 'mmol/L']] },
+  { g: 'Hepático', f: [['bt', 'BT', 'mg/dL'], ['bd', 'BD', 'mg/dL'], ['got', 'GOT', 'UI/L'], ['gpt', 'GPT', 'UI/L'], ['fal', 'FAL', 'UI/L'], ['ggt', 'GGT', 'UI/L'], ['prot', 'Proteínas tot.', 'g/dL'], ['alb', 'Albúmina', 'g/dL']] },
+  { g: 'Infección / inflamación', f: [['pcr', 'PCR', 'mg/L'], ['pct', 'Procalcitonina', 'ng/mL']] }
+];
+const LAB_FIELDS = LAB_GROUPS.flatMap(g => g.f);
+const GAS_FIELDS = [['ph', 'pH', ''], ['pco2', 'pCO2', 'mmHg'], ['po2', 'pO2', 'mmHg'], ['hco3', 'HCO3', 'mEq/L'], ['eb', 'EB', 'mEq/L'], ['lact', 'Lactato', 'mmol/L']];
+
+/* Parámetros respiratorios por modalidad */
+const RESP_PARAMS = {
+  'Aire ambiente': [],
+  'Cánula nasal': [['flujo', 'Flujo', 'L/min'], ['fio2', 'FiO2', '%']],
+  'CNAF': [['flujo', 'Flujo', 'L/min'], ['fio2', 'FiO2', '%']],
+  'CPAP': [['peep', 'PEEP', 'cmH2O'], ['fio2', 'FiO2', '%'], ['interfaz', 'Interfaz', '', 'text']],
+  'VNI': [['modalidad', 'Modalidad', '', 'select', CAT.modVNI], ['pip', 'PIP', 'cmH2O'], ['peep', 'PEEP', 'cmH2O'], ['fr', 'FR prog.', 'rpm'], ['ti', 'Ti', 's'], ['fio2', 'FiO2', '%']],
+  'VMI': [['modalidad', 'Modalidad', '', 'select', CAT.modVMI], ['pip', 'PIP', 'cmH2O'], ['peep', 'PEEP', 'cmH2O'], ['fr', 'FR prog.', 'rpm'], ['ti', 'Ti', 's'], ['ps', 'PS', 'cmH2O'], ['vt', 'VT', 'ml/kg'], ['map', 'MAP', 'cmH2O'], ['fio2', 'FiO2', '%']],
+  'VAFO': [['map', 'MAP', 'cmH2O'], ['amp', 'Amplitud (ΔP)', 'cmH2O'], ['hz', 'Frecuencia', 'Hz'], ['ie', 'I:E / Ti%', '', 'text'], ['vthf', 'VThf', 'ml/kg'], ['fio2', 'FiO2', '%']],
+  'Otro': [['detalle', 'Detalle', '', 'text'], ['fio2', 'FiO2', '%']]
+};
+
+/* ------------------------------ Cálculos ------------------------------ */
+const Calc = {
+  dayN(start, ref) {
+    if (!start || !ref) return null;
+    const d = diffDays(start, ref);
+    const one = Settings.get().dayOneBased;
+    const v = one ? d + 1 : d;
+    return { v, txt: `día ${v}`, f: `(${fmtD(ref, true)} − ${fmtD(start, true)}) = ${d} días${one ? ' + 1 (día de inicio = día 1)' : ' (día de inicio = día 0)'} → día ${v}` };
+  },
+  edad(p, ref) {
+    if (!p.fnac) return null;
+    const d = diffDays(p.fnac, ref);
+    return { v: d, txt: `${d} d de vida`, f: `fecha del pase ${fmtD(ref, true)} − fecha de nacimiento ${fmtD(p.fnac, true)} = ${d} días cumplidos` };
+  },
+  egCorr(p, ref) {
+    const s = num(p.egNacSem); if (s === null || !p.fnac) return null;
+    const dn = num(p.egNacDias) || 0;
+    const life = diffDays(p.fnac, ref);
+    const tot = s * 7 + dn + life;
+    const w = Math.floor(tot / 7), d = tot % 7;
+    return { v: tot, txt: `${w}+${d} sem`, f: `EG al nacer ${s}+${dn} (${s * 7 + dn} d) + ${life} días de vida = ${tot} d = ${w}+${d} semanas` + (has(p.egNacDias) ? '' : ' (días de EG al nacer no cargados: se tomó +0)') };
+  },
+  pesoCalc(d) {
+    const pc = num(d && d.pesoCalculo), pd = num(d && d.peso);
+    if (pc) return { v: pc / 1000, txt: `${pc} g`, f: `peso de cálculo cargado: ${pc} g = ${r2(pc / 1000)} kg`, src: 'peso de cálculo' };
+    if (pd) return { v: pd / 1000, txt: `${pd} g`, f: `peso del día: ${pd} g = ${r2(pd / 1000)} kg`, src: 'peso del día' };
+    return null;
+  },
+  pesoVar(d, prev) {
+    const a = num(d && d.peso), b = num(prev && prev.peso);
+    if (a === null || b === null) return null;
+    const g = a - b, pc = g / b * 100;
+    return { v: g, txt: `${signed(g, 0)} g (${signed(pc)} %)`, f: `${a} g − ${b} g (${fmtD(prev.date)}) = ${signed(g, 0)} g; ${signed(g, 0)} / ${b} × 100 = ${signed(pc)} %` };
+  },
+  balance(d) {
+    const i = num(d && d.ingresos), e = num(d && d.egresos);
+    if (i === null || e === null) return null;
+    const b = i - e;
+    return { v: b, txt: `${signed(b)} ml`, f: `ingresos ${i} ml − egresos ${e} ml = ${signed(b)} ml` };
+  },
+  balanceKg(d) {
+    const b = Calc.balance(d), w = Calc.pesoCalc(d);
+    if (!b || !w) return null;
+    const v = b.v / w.v;
+    return { v, txt: `${signed(v)} ml/kg`, f: `${signed(b.v)} ml / ${r2(w.v)} kg (${w.src}) = ${signed(v)} ml/kg` };
+  },
+  relIE(d) {
+    const i = num(d && d.ingresos), e = num(d && d.egresos);
+    if (i === null || e === null || e === 0) return null;
+    const v = i / e;
+    return { v, txt: r2(v).toString(), f: `ingresos ${i} ml / egresos ${e} ml = ${r2(v)}` };
+  },
+  diuresis(d) {
+    const ml = num(d && d.diuresisMl), h = num(d && d.diuresisHoras), w = Calc.pesoCalc(d);
+    if (ml === null || !h || !w) return null;
+    const v = ml / w.v / h;
+    return { v, txt: `${r1(v)} ml/kg/h`, f: `${ml} ml / ${r2(w.v)} kg (${w.src}) / ${h} h = ${r2(v)} ml/kg/h` };
+  },
+  ingresoKg(d) {
+    const i = num(d && d.ingresos), w = Calc.pesoCalc(d);
+    if (i === null || !w) return null;
+    const v = i / w.v;
+    return { v, txt: `${Math.round(v)} ml/kg/día`, f: `ingresos ${i} ml / ${r2(w.v)} kg (${w.src}) = ${r1(v)} ml/kg/día (asume registro de 24 h)` };
+  },
+  volTotal(n) {
+    const e = num(n && n.volEnteral), pa = num(n && n.volParenteral), o = num(n && n.volOtros);
+    if (e === null || pa === null) return null;
+    const v = e + pa + (o || 0);
+    return { v, txt: `${r1(v)} ml/kg/día`, f: `enteral ${e} + parenteral ${pa}${o !== null ? ' + otros ' + o : ''} = ${r1(v)} ml/kg/día` };
+  },
+  gir(n) {
+    const dx = num(n && n.dextrosa), vol = num(n && n.volGlucosado);
+    if (dx === null || vol === null) return null;
+    const v = dx * vol / 144;
+    return { v, txt: `${r1(v)} mg/kg/min`, f: `GIR = dextrosa ${dx} % × ${vol} ml/kg/día / 144 = ${r2(v)} mg/kg/min  [equivale a ${r1(v * 1.44)} g/kg/día de glucosa]` };
+  },
+  egActual(sem, dias, fechaRef, ref) { // embarazadas / perinatología
+    const s = num(sem); if (s === null || !fechaRef) return null;
+    const dd = num(dias) || 0, add = diffDays(fechaRef, ref);
+    const tot = s * 7 + dd + add, w = Math.floor(tot / 7), d = tot % 7;
+    return { v: tot, txt: `${w}+${d} sem`, f: `EG ${s}+${dd} al ${fmtD(fechaRef, true)} + ${add} días = ${w}+${d} semanas` };
+  },
+  medFin(m) {
+    if (m.fin) return { v: m.fin, txt: fmtD(m.fin), f: 'fecha de finalización cargada', loaded: true };
+    const dur = num(m.duracion);
+    if (!m.inicio || !dur) return null;
+    const one = Settings.get().dayOneBased;
+    const fin = addDays(m.inicio, one ? dur - 1 : dur);
+    return { v: fin, txt: fmtD(fin), f: `inicio ${fmtD(m.inicio, true)} + duración ${dur} días → último día ${fmtD(fin, true)}${one ? ' (día de inicio = día 1)' : ''}` };
+  }
+};
+
+/* Días calendario de 3 días (ref, ref-1, ref-2) */
+function last3Days(ref) { return [ref, addDays(ref, -1), addDays(ref, -2)]; }
