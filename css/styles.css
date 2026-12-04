@@ -290,4 +290,4 @@ input.bad, select.bad, textarea.bad { border-color: var(--red) !important; backg
 @media (max-width: 860px), (pointer: coarse) {
   input, select, textarea, .fld input, .fld select, .fld textarea, input.inline, .paste-box textarea { font-size: 16px !important; }
 }
-html, body { max-width: 100%; overflow-x: hidden; }
+html, body { max-width: 100%; overflow-x: clip; }
