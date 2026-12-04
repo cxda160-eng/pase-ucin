@@ -126,8 +126,8 @@ function buildPaseRow(ctx, pt) {
     const so = sMark(d), pv = Calc.pesoVar(d, prevWeighed(ctx, pt.id, d.date));
     push(2, has(d.peso) ? L(`P: ${d.peso} gr${pv ? ' (' + signed(pv.v, 0) + ')' : ''}`, Object.assign(pv ? { c: true, f: pv.f } : {}, so)) : SD('P: '),
       C('Inc. pond. ', Calc.incPond(d, weekAgoWeighed(ctx, pt.id, d.date))),
-      has(d.ingresos) ? L(`I: ${d.ingresos}`, so) : SD('I: '), has(d.egresos) ? L(`E: ${d.egresos}`, so) : SD('E: '),
-      C('E/I: ', Calc.relEI(d)), C('BH ', Calc.balance(d)), has(d.rd) ? L(`RD: ${d.rd}`, so) : C('RD: ', Calc.diuresis(d)), C('Ingreso ', Calc.ingresoKg(d)), V('', d.balanceObs),
+      has(d.ingresos) ? L(`I: ${d.ingresos}`, Object.assign(d.balCalc ? { c: true, f: d.balCalc.formula } : {}, so)) : SD('I: '), has(d.egresos) ? L(`E: ${d.egresos}`, Object.assign(d.balCalc ? { c: true, f: d.balCalc.formula } : {}, so)) : SD('E: '),
+      C('E/I: ', Calc.relEI(d)), C('BH ', Calc.balance(d)), has(d.rd) ? L(`RD: ${d.rd}`, Object.assign(d.balCalc ? { c: true, f: d.balCalc.formula } : {}, so)) : C('RD: ', Calc.diuresis(d)), C('Ingreso ', Calc.ingresoKg(d)), V('', d.balanceObs),
       has(d.catarsis) ? L(`Cx ${d.catarsis}`, so) : null);
     if (has(d.longitud) || has(d.pc) || d.pesoPc) push(2, L('Antropometría', { b: true }), d.pesoPc ? L(`P ${d.peso ?? ''} (${d.pesoPc})`) : null,
       has(d.longitud) ? L(`T ${d.longitud}${d.longPc ? ' ' + d.longPc : ''}`) : null, has(d.pc) ? L(`PC ${d.pc}${d.pcPc ? ' ' + d.pcPc : ''}`) : null);

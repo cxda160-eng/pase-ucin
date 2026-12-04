@@ -215,3 +215,16 @@ nav.side { top: calc(54px + var(--sat)); padding-bottom: calc(1rem + var(--sab))
 @media (max-width: 860px) { .side-logout { display: block; color: var(--red) !important; font-weight: 600; } }
 @media (max-width: 560px) { nav.side { top: calc(96px + var(--sat)); } }
 .ver { display: block; padding: .3rem .75rem; color: var(--muted); font-size: .72rem; }
+
+td.editable { cursor: pointer; } td.editable:hover { background: #eef6fd !important; outline: 2px solid var(--sky); outline-offset: -2px; }
+.open-ficha { float: right; font-size: .68rem; color: var(--sky) !important; text-decoration: none; }
+.sec-tabs { display: flex; flex-wrap: wrap; gap: .3rem; border-top: 1px solid var(--line); padding-top: .6rem; margin-top: .6rem; }
+.section-modal .card { box-shadow: none; } .grid.g2 { grid-template-columns: repeat(2, 1fr); }
+.quick { display: flex; gap: .3rem; margin-top: .3rem; } .bal-res .calcs { margin-top: .6rem; } .formula { color: #44607e; background: #f2f8ff; padding: .5rem .6rem; border-radius: 7px; }
+@media (max-width: 640px) {
+  .modal-bg { padding: 0; } .modal, .modal.wide { width: 100%; max-height: none; height: 100%; border-radius: 0; padding-top: var(--sat); padding-bottom: var(--sab); }
+  .grid.g2 { grid-template-columns: 1fr 1fr; }
+}
+@media print { .open-ficha { display: none; } }
+.modal-body { flex: 1 1 auto; min-height: 0; }
+@media (max-width: 640px) { .modal, .modal.wide { height: 100vh; height: 100dvh; } .modal-bg { place-items: stretch; } }

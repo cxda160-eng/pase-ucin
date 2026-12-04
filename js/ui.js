@@ -16,16 +16,17 @@ function toast(msg, kind = 'ok') {
 }
 
 /* ------------------------------ Modales ------------------------------ */
-function openModal(title, bodyHTML, { onSave, saveLabel = 'Guardar', wide = false, onOpen } = {}) {
+function openModal(title, bodyHTML, { onSave, saveLabel = 'Guardar', wide = false, onOpen, onClose, cls = '' } = {}) {
   const ro = !Auth.can('edit');
   const m = document.createElement('div');
   m.className = 'modal-bg';
-  m.innerHTML = `<div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true">
+  m.innerHTML = `<div class="modal ${wide ? 'wide' : ''} ${cls}" role="dialog" aria-modal="true">
     <header><h3>${h(title)}</h3><button class="icon-btn" data-x aria-label="Cerrar">✕</button></header>
     <div class="modal-body">${bodyHTML}</div>
     <footer>${onSave && !ro ? `<button class="btn primary" data-save>${h(saveLabel)}</button>` : ''}<button class="btn" data-x>${onSave && !ro ? 'Cancelar' : 'Cerrar'}</button></footer></div>`;
   document.body.appendChild(m);
-  const close = () => m.remove();
+  const close = () => { m.remove(); if (onClose) onClose(); };
+  m._close = close;
   $$('[data-x]', m).forEach(b => b.onclick = close);
   m.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
   if (onSave && !ro) $('[data-save]', m).onclick = async () => {

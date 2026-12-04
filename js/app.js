@@ -67,7 +67,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v1.2.1</small>
+    <small class="ver">v1.3.0</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -127,6 +127,7 @@ async function route() {
     if (m) {
       $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === nav));
       try { await fn(m); } catch (e) { console.error(e); $('#view').innerHTML = `<div class="card err">Error: ${h(e.message)}</div>`; }
+      await refreshSection();
       window.scrollTo(0, 0);
       return;
     }
@@ -249,7 +250,7 @@ async function viewPase() {
     <label id="pValWrap">Selección<select id="pVal"></select></label>
     <label class="wide">Nota del día (encabezado)<input id="pNote" placeholder="Ej.: NPT: inicio vence 09/12" ${Auth.can('edit') ? '' : 'disabled'}></label>
     <label>Hoja PDF<select id="pPage"><option value="legal">Oficio / Legal</option><option value="a4">A4</option><option value="a3">A3</option></select></label>
-    <span class="legend"><span class="ln-calc">ƒ calculado</span> · <span class="sd">s/d sin dato</span> · <span class="stale">dd/mm</span> dato de otro día · <span class="critbox"></span> crítico</span>
+    <span class="legend">Tocá una celda para editarla · <span class="ln-calc">ƒ calculado</span> · <span class="sd">s/d sin dato</span> · <span class="stale">dd/mm</span> dato de otro día · <span class="critbox"></span> crítico</span>
   </div>
   <div id="paseOut"></div>`;
   $('#pNote').value = await getUnitNote(App.ref);
@@ -278,9 +279,10 @@ async function viewPase() {
     $('#paseOut').innerHTML = `<div class="pase-doc">
       <div class="pase-title"><h2>${h(paseTitle(meta))}</h2>${meta.note ? `<b class="unit-note">${h(meta.note)}</b>` : ''}<span>${h(meta.scope)} · ${rows.length} paciente(s) · generado ${fmtStamp(meta.generated)} por ${h(meta.user)}</span></div>
       ${rows.length ? `<div class="table-wrap"><table class="pase"><thead><tr>${PASE_COLS.map((c, i) => `<th>${i + 1}. ${h(c)}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map(r => `<tr class="${r.crit ? 'crit' : ''}">${r.cols.map((c, i) => `<td data-label="${i + 1}. ${h(PASE_COLS[i])}">${i === 0 ? `<a class="no-print-link" href="#/paciente/${r.pt.id}/resumen">` : ''}${linesHTML(c)}${i === 0 ? '</a>' : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+      <tbody>${rows.map(r => `<tr class="${r.crit ? 'crit' : ''}">${r.cols.map((c, i) => `<td class="editable" data-pid="${r.pt.id}" data-col="${i}" data-label="${i + 1}. ${h(PASE_COLS[i])}">${i === 0 ? `<a class="open-ficha no-print" href="#/paciente/${r.pt.id}/resumen" title="Abrir ficha completa">ficha ↗</a>` : ''}${linesHTML(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
       : '<p class="empty-msg">No hay pacientes para esta selección.</p>'}
       <p class="pase-foot">Confidencial — información clínica protegida (Ley 25.326). Documento de organización: no reemplaza la historia clínica.</p></div>`;
+    $$('#paseOut td.editable').forEach(td => td.onclick = (e) => { if (e.target.closest('a')) return; openSection(td.dataset.pid, COL_TAB[td.dataset.col]); });
   };
   $('#pScope').onchange = () => { fillVal(); render(); };
   $('#pVal').onchange = render;
@@ -309,13 +311,12 @@ async function viewPatient(id, tab) {
         <div class="pt-meta">${pt.hc ? 'HC ' + h(pt.hc) + ' · ' : ''}${has(pt.egNacSem) ? `EG nac ${pt.egNacSem}+${pt.egNacDias || 0} · ` : ''}${has(pt.pesoNac) ? `PN ${pt.pesoNac} g · ` : ''}
           ${eg ? `<span class="calcv" title="${h(eg.f)}">EGc ${h(eg.txt)} ƒ</span> · ` : ''}${ed ? `<span class="calcv" title="${h(ed.f)}">${h(ed.txt)} ƒ</span> · ` : ''}${di ? `<span class="calcv" title="${h(di.f)}">internación ${h(di.txt)} ƒ</span>` : ''}</div>
         <div class="pt-dx">${h(pt.dxPrincipales || '')}</div></div>
-      <div class="pt-badges">${complexBadge(pt.complejidad)} ${supportBadge(rd && rd.resp.soporte)} ${d && has(d.peso) ? badge(d.peso + ' g' + (d.date !== App.ref ? ' (' + fmtD(d.date) + ')' : ''), 'blue') : ''} ${nAl ? badge('⚑ ' + nAl + ' alertas', 'amber') : ''}</div>
+      <div class="pt-badges">${complexBadge(pt.complejidad)} ${supportBadge(rd && rd.resp.soporte)} ${d && has(d.peso) ? badge(d.peso + ' g' + (d.date !== App.ref ? ' (' + fmtD(d.date) + ')' : ''), 'blue') : ''} ${nAl ? badge('⚑ ' + nAl + ' alertas', 'amber') : ''}<button class="btn sm primary edit-only" onclick="openBalanceCalc('${pt.id}')">⚖ Balance</button></div>
     </div>
     <nav class="tabs">${PT_TABS.map(([k, l]) => `<a href="#/paciente/${pt.id}/${k}" class="${k === tab ? 'active' : ''}">${l}</a>`).join('')}</nav>
     <div id="tab" class="tab-body"></div>`;
   const T = $('#tab');
-  const fns = { resumen: tabResumen, ident: () => renderIdent(pt, T), balance: tabBalance, vias: tabVias, nutricion: tabNut, resp: tabResp, tto: tabTto, lab: tabLab, cult: tabCult, pend: tabPend, hist: tabHist };
-  await (fns[tab] || tabResumen)(pt, T, ctx);
+  await (TAB_FNS[tab] || tabResumen)(pt, T, ctx);
 }
 
 function dayBar(pt, label) {
@@ -357,6 +358,7 @@ async function renderIdent(pt, T) {
       Object.assign(obj, data);
       const saved = await DB.put('patients', obj);
       toast('Paciente guardado');
+      if (App.section) { route(); return; }
       location.hash = `#/paciente/${saved.id}/${isNew ? 'resumen' : 'ident'}`;
       if (!isNew) route();
     } catch (err) { toast(err.message, 'err'); }
@@ -373,7 +375,7 @@ async function renderIdent(pt, T) {
 async function tabBalance(pt, T, ctx) {
   const d = await getDaily(pt.id, App.ref);
   const prev = prevWeighed(ctx, pt.id, App.ref);
-  T.innerHTML = `<div class="card">${dayBar(pt, 'Datos')}<form id="bf">
+  T.innerHTML = `<div class="card">${dayBar(pt, 'Datos')}<div class="form-actions edit-only" style="margin:0 0 .8rem"><button type="button" class="btn primary" onclick="openBalanceCalc('${pt.id}')">⚖ Calcular balance (ingresos y egresos)</button></div><form id="bf">
     <div class="calcs">${calcHTML('Variación de peso', Calc.pesoVar(d, prev), prev ? '' : 'no hay peso previo cargado')}${calcHTML('Balance', Calc.balance(d), 'ingresos y egresos')}${calcHTML('Balance por kg', Calc.balanceKg(d), 'balance y peso')}
       ${calcHTML('Relación E/I', Calc.relEI(d), 'ingresos y egresos')}${calcHTML('RD (ritmo diurético)', Calc.diuresis(d), 'diuresis, horas y peso')}${calcHTML('Incremento ponderal', Calc.incPond(d, weekAgoWeighed(ctx, pt.id, App.ref)), 'peso de hoy y de ≥2 días antes')}${calcHTML('Ingreso hídrico real', Calc.ingresoKg(d), 'ingresos y peso')}</div>
     ${formHTML(F_BALANCE, d)}<div class="form-actions edit-only"><button class="btn primary">Guardar día</button></div></form></div>`;
@@ -642,4 +644,101 @@ async function viewAudit() {
   ['#ap', '#au', '#at'].forEach(s => $(s).oninput = $(s).onchange = render);
   $('#axls').onclick = () => exportSimpleExcel('Auditoria', ['Fecha y hora', 'Usuario', 'Acción', 'Registro', 'Paciente', 'Cambios'], rows.map(a => [fmtStamp(a.ts), a.user, a.action, ENT[a.entity] || a.entity, a.patientId && pmap[a.patientId] ? ptName(pmap[a.patientId]) : '', (a.changes || []).map(c => `${c.campo}: ${c.antes} -> ${c.despues}`).join(' | ')]));
   render();
+}
+
+
+/* ===================== EDICIÓN RÁPIDA DESDE EL PASE ===================== */
+const TAB_FNS = { resumen: tabResumen, ident: (pt, T) => renderIdent(pt, T), balance: tabBalance, vias: tabVias, nutricion: tabNut, resp: tabResp, tto: tabTto, lab: tabLab, cult: tabCult, pend: tabPend, hist: tabHist };
+const COL_TAB = { 0: 'ident', 1: 'ident', 2: 'balcalc', 3: 'vias', 4: 'nutricion', 5: 'resp', 6: 'tto', 7: 'lab', 8: 'cult', 9: 'pend', 10: 'pend' };
+const TAB_LABEL = Object.fromEntries(PT_TABS);
+
+async function openSection(pid, tab) {
+  if (tab === 'balcalc') return openBalanceCalc(pid);
+  const pt = await DB.get('patients', pid); if (!pt) return;
+  const m = openModal(`Cama ${pt.cama} · ${ptName(pt)} — ${TAB_LABEL[tab] || ''}`, `<div class="sec-body"></div>
+      <div class="sec-tabs">${PT_TABS.filter(([k]) => !['resumen', 'hist'].includes(k)).map(([k, l]) => `<button class="btn sm ${k === tab ? 'primary' : ''}" data-st="${k}">${l}</button>`).join('')}</div>`,
+    { wide: true, cls: 'section-modal', onClose: () => { App.section = null; route(); } });
+  App.section = { pid, tab, m };
+  $$('[data-st]', m).forEach(b => b.onclick = () => { App.section.tab = b.dataset.st; $$('[data-st]', m).forEach(x => x.classList.toggle('primary', x === b)); $('header h3', m).textContent = `Cama ${pt.cama} · ${ptName(pt)} — ${TAB_LABEL[b.dataset.st]}`; refreshSection(); });
+  await refreshSection();
+}
+async function refreshSection() {
+  const S = App.section;
+  if (!S || !document.body.contains(S.m)) { App.section = null; return; }
+  const pt = await DB.get('patients', S.pid); if (!pt) return;
+  const body = $('.sec-body', S.m), scroll = $('.modal-body', S.m).scrollTop;
+  body.innerHTML = '';
+  await TAB_FNS[S.tab](pt, body, await loadCtx(App.ref));
+  $('.modal-body', S.m).scrollTop = scroll;
+}
+
+/* ===================== CALCULADORA DE BALANCE ===================== */
+const BAL_IN = [['iEnteral', 'Enteral (leche)'], ['iParenteral', 'Parenteral / goteo / NPT'], ['iInfus', 'Infusiones y drogas'], ['iOtros', 'Otros (flush, transfusión…)']];
+const BAL_OUT = [['eDiuresis', 'Diuresis'], ['eDepos', 'Deposiciones (ml)'], ['eSog', 'Residuo / SOG / drenajes'], ['eOtros', 'Otros egresos']];
+
+function balanceCalc(it, pesoG, horas) {
+  const kg = num(pesoG) / 1000, hrs = num(horas);
+  const sum = (arr) => { const xs = arr.map(([k, l]) => [l, num(it[k])]).filter(x => x[1] !== null); return { v: xs.reduce((a, x) => a + x[1], 0), parts: xs, n: xs.length }; };
+  const I = sum(BAL_IN), E = sum(BAL_OUT), dz = num(it.eDiuresis);
+  if (!kg || !hrs || (!I.n && !E.n)) return null;
+  const f24 = 24 / hrs, Ik = I.v / kg * f24, Ek = E.v / kg * f24;
+  const res = { I: I.v, E: E.v, Ik, Ek, BH: I.v - E.v, BHk: Ik - Ek, EI: I.v ? E.v / I.v : null, RD: dz !== null ? dz / kg / hrs : null, kg, hrs };
+  const fmtParts = (x) => x.parts.map(p => `${p[0].toLowerCase().replace(/ \(.*\)/, '')} ${p[1]}`).join(' + ') || '0';
+  res.formula = `Período ${hrs} h, peso ${r2(kg)} kg. I = ${fmtParts(I)} = ${I.v} ml → ${I.v} / ${r2(kg)} kg × 24/${hrs} = ${Math.round(Ik)} ml/kg/día. ` +
+    `E = ${fmtParts(E)} = ${E.v} ml → ${Math.round(Ek)} ml/kg/día. BH = ${signed(I.v - E.v)} ml (${signed(Ik - Ek, 0)} ml/kg/día). ` +
+    (res.EI !== null ? `E/I = ${E.v}/${I.v} = ${r2(res.EI)}. ` : '') + (res.RD !== null ? `RD = diuresis ${dz} ml / ${r2(kg)} kg / ${hrs} h = ${r1(res.RD)} ml/kg/h.` : 'RD: falta diuresis.');
+  return res;
+}
+
+async function openBalanceCalc(pid) {
+  const pt = await DB.get('patients', pid); if (!pt) return;
+  const d = await getDaily(pid, App.ref);
+  const it = Object.assign({}, (d.balCalc && d.balCalc.items) || {});
+  const n = d.nut || {};
+  const tomas = has(n.volToma) && has(n.nTomas) ? num(n.volToma) * num(n.nTomas) : null;
+  const ro = !Auth.can('edit');
+  const fld = (k, l, u = 'ml') => `<div class="fld"><label>${h(l)} <span class="unit">${u}</span></label><input data-b="${k}" inputmode="decimal" value="${h(it[k] ?? '')}" ${ro ? 'disabled' : ''}></div>`;
+  const html = `<div class="daybar"><span>Balance del <b>${fmtD(App.ref, true)}</b> · Cama ${h(pt.cama)} · ${h(ptName(pt))}</span></div>
+    <div class="grid g4">
+      <div class="fld"><label>Peso <span class="unit">g</span></label><input data-b="peso" inputmode="decimal" value="${h(d.pesoCalculo ?? d.peso ?? '')}" ${ro ? 'disabled' : ''}><small class="help">${has(d.pesoCalculo) ? 'peso de cálculo del día' : has(d.peso) ? 'peso del día' : 'sin peso cargado hoy'}</small></div>
+      <div class="fld"><label>Horas del registro <span class="unit">h</span></label><input data-b="horas" inputmode="decimal" value="${h((d.balCalc && d.balCalc.horas) ?? '')}" placeholder="24" ${ro ? 'disabled' : ''}>
+        <div class="quick">${[6, 12, 24].map(x => `<button type="button" class="btn sm" data-h="${x}">${x} h</button>`).join('')}</div></div>
+      <div class="fld"><label>Catarsis <span class="unit">n°</span></label><input data-b="catarsis" inputmode="numeric" value="${h(d.catarsis ?? '')}" ${ro ? 'disabled' : ''}></div>
+    </div>
+    <div class="cols2 bal-cols"><div class="card"><h4>Ingresos (ml en el período)</h4><div class="grid g2">${BAL_IN.map(([k, l]) => fld(k, l)).join('')}</div>
+        ${tomas !== null && !ro ? `<button type="button" class="btn sm" id="useTomas">Usar tomas: ${n.volToma} × ${n.nTomas} = ${tomas} ml</button>` : ''}</div>
+      <div class="card"><h4>Egresos (ml en el período)</h4><div class="grid g2">${BAL_OUT.map(([k, l]) => fld(k, l)).join('')}</div></div></div>
+    <div id="balRes" class="bal-res"></div>`;
+  const m = openModal('⚖ Calculadora de balance', html, {
+    wide: true, saveLabel: 'Guardar en el pase', onSave: async (mm) => {
+      const v = read(mm), r = balanceCalc(v.it, v.peso, v.horas);
+      if (!r) throw new Error('Faltan datos: peso, horas del registro y al menos un ingreso o egreso');
+      const patch = { balanceUnidad: 'ml/kg/día', ingresos: Math.round(r.Ik), egresos: Math.round(r.Ek), rd: r.RD !== null ? r1(r.RD) : null,
+        diuresisMl: num(v.it.eDiuresis), diuresisHoras: num(v.horas), catarsis: num(v.catarsis),
+        balCalc: { items: v.it, horas: num(v.horas), peso: num(v.peso), at: new Date().toISOString(), formula: r.formula } };
+      if (!has(d.peso) && !has(d.pesoCalculo)) patch.peso = num(v.peso);
+      await saveDaily(pid, App.ref, patch); toast('Balance guardado'); route();
+    }
+  });
+  const read = (mm) => {
+    const g = (k) => { const el = $(`[data-b="${k}"]`, mm); return el ? el.value.trim() : ''; };
+    const o = { it: {}, peso: g('peso'), horas: g('horas'), catarsis: g('catarsis') };
+    [...BAL_IN, ...BAL_OUT].forEach(([k]) => { const x = g(k); if (x !== '') { if (num(x) === null) throw new Error('Valor no numérico: ' + x); o.it[k] = num(x); } });
+    return o;
+  };
+  const update = () => {
+    let r = null;
+    try { const v = read(m); r = balanceCalc(v.it, v.peso, v.horas); } catch (e) { $('#balRes', m).innerHTML = `<p class="err">${h(e.message)}</p>`; return; }
+    $('#balRes', m).innerHTML = r ? `<div class="calcs">
+        ${calcHTML('I (ingresos)', { txt: `${Math.round(r.Ik)} ml/kg/día`, f: `${r.I} ml en ${r.hrs} h` })}
+        ${calcHTML('E (egresos)', { txt: `${Math.round(r.Ek)} ml/kg/día`, f: `${r.E} ml en ${r.hrs} h` })}
+        ${calcHTML('Balance hídrico', { txt: `${signed(r.BH)} ml · ${signed(r.BHk, 0)} ml/kg/día`, f: 'I − E' })}
+        ${calcHTML('E/I', r.EI !== null ? { txt: r2(r.EI).toString(), f: `${r.E} / ${r.I}` } : null, 'ingresos')}
+        ${calcHTML('RD (ritmo diurético)', r.RD !== null ? { txt: `${r1(r.RD)} ml/kg/h`, f: 'diuresis / kg / horas' } : null, 'diuresis')}
+      </div><p class="small formula">${h(r.formula)}</p>` : '<p class="muted small">Cargá peso, horas del registro y los ingresos/egresos: el resultado aparece acá mientras escribís.</p>';
+  };
+  $$('input', m).forEach(i => i.addEventListener('input', update));
+  $$('[data-h]', m).forEach(b => b.onclick = () => { $('[data-b="horas"]', m).value = b.dataset.h; update(); });
+  const ut = $('#useTomas', m); if (ut) ut.onclick = () => { $('[data-b="iEnteral"]', m).value = tomas; update(); };
+  update();
 }
