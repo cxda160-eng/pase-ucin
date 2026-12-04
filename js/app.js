@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.1.2</small>
+    <small class="ver">v2.1.3</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -438,14 +438,14 @@ async function tabResp(pt, T) {
 async function labList(box, pt, tipo) {
   const ro = !Auth.can('edit');
   const all = (await DB.byPatient('labs', pt.id)).filter(l => l.tipo === tipo).sort((a, b) => b.dt.localeCompare(a.dt));
-  const showAll = box.dataset.all === '1';
+  const showAll = box.dataset.recent !== '1';
   const days = last3Days(App.ref);
   const items = showAll ? all : all.filter(l => days.includes(l.dt.slice(0, 10)));
   const fields = tipo === 'gas' ? GAS_FIELDS : LAB_FIELDS;
   const used = fields.filter(f => items.some(l => has(l.v[f[0]])));
-  box.innerHTML = `<div class="list-head"><h4>${tipo === 'gas' ? 'Estado ácido-base (gases)' : 'Laboratorio'} <span class="count">${items.length}${showAll ? '' : ' · últimos 3 días'}</span></h4>
+  box.innerHTML = `<div class="list-head"><h4>${tipo === 'gas' ? 'Estado ácido-base (gases)' : 'Laboratorio'} <span class="count">${items.length}${showAll ? ' · todos' : ' · últimos 3 días'}</span></h4>
     ${ro ? '' : `<button class="btn primary sm" data-add>+ ${tipo === 'gas' ? 'Gas' : 'Laboratorio'}</button>`}
-    <label class="chk"><input type="checkbox" data-all ${showAll ? 'checked' : ''}> Historial completo (${all.length})</label></div>
+    <label class="chk"><input type="checkbox" data-all ${showAll ? '' : 'checked'}> Solo últimos 3 días</label></div>
     ${tipo === 'lab' ? '<p class="muted small">Los gases se registran y visualizan en la pestaña Respiratorio. No se marcan valores como normales/patológicos.</p>' : ''}
     ${items.length ? `${used.length ? `<div class="table-wrap"><table class="tbl lab"><thead><tr><th>Parámetro</th>${items.map(l => `<th class="lab-col" data-id="${l.id}" title="Editar">${fmtDT(l.dt)}${tipo === 'gas' ? `<small>${h(l.muestra || '')}</small>` : ''}</th>`).join('')}</tr></thead>
       <tbody>${used.map(f => `<tr><td>${h(f[1])} <small>${h(f[2])}</small></td>${items.map(l => `<td>${has(l.v[f[0]]) ? h(l.v[f[0]]) : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
@@ -453,7 +453,7 @@ async function labList(box, pt, tipo) {
         return `<div class="lab-card" data-id="${l.id}"><div class="lab-card-h"><b>${fmtDT(l.dt)}</b>${tipo === 'gas' && l.muestra ? ' · ' + h(l.muestra) : ''}<span class="edit-hint">${ro ? 'ver' : 'editar ›'}</span></div>
           ${vals ? `<div class="lab-vals">${vals}</div>` : ''}${l.otros ? `<div class="lab-txt">${h(l.otros)}</div>` : ''}</div>`; }).join('')}</div>
       <p class="muted small">Tocá un laboratorio para ${ro ? 'verlo' : 'editarlo o eliminarlo'}.</p>` : '<p class="empty-msg">Sin registros en el período.</p>'}`;
-  $('[data-all]', box).onchange = (e) => { box.dataset.all = e.target.checked ? '1' : ''; labList(box, pt, tipo); };
+  $('[data-all]', box).onchange = (e) => { box.dataset.recent = e.target.checked ? '1' : ''; labList(box, pt, tipo); };
   const edit = (l) => {
     const obj = l ? structuredClone(l) : { patientId: pt.id, tipo, dt: App.ref === todayStr() ? nowLocalDT() : App.ref + 'T06:00', v: {} };
     const groups = tipo === 'gas' ? [{ g: 'Gasometría', f: GAS_FIELDS }] : LAB_GROUPS;
@@ -564,7 +564,9 @@ async function tabHist(pt, T, ctx) {
     ${ds.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Peso</th><th>Var. ƒ</th><th>Balance ƒ</th><th>Diuresis ƒ</th><th>Soporte</th><th>FiO2</th><th>PEEP/MAP</th><th>Vol total ƒ</th><th>Kcal</th><th>Prot</th></tr></thead><tbody>
     ${ds.map(d => { const pv = prevWeighed(ctx, pt.id, d.date), r = d.resp || {}, n = d.nut || {}; const c = (x) => x ? `<span class="calcv" title="${h(x.f)}">${h(x.txt)}</span>` : ''; return `<tr><td>${fmtD(d.date, true)}</td><td>${d.peso ?? ''}</td><td>${c(Calc.pesoVar(d, pv))}</td><td>${c(Calc.balance(d))}</td><td>${c(Calc.diuresis(d))}</td><td>${h(r.soporte || '')}</td><td>${r.fio2 ?? ''}</td><td>${[r.peep, r.map].filter(has).join(' / ')}</td><td>${c(Calc.volTotal(n))}</td><td>${n.kcal ?? ''}</td><td>${n.prot ?? ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="empty-msg">Sin registros diarios.</p>'}</div>
     <div class="cols2"><div class="card"><h4>Cambios de diagnósticos</h4>${aud.length ? `<ul class="plain">${aud.map(a => `<li><small>${fmtStamp(a.ts)} · ${h(a.userName || a.user)}</small>${a.changes.filter(c => /^dx/.test(c.campo)).map(c => `<div class="sub"><b>${c.campo === 'dxPrincipales' ? 'Principales' : 'Secundarios'}:</b> ${h(c.despues)} <span class="muted">(antes: ${h(c.antes)})</span></div>`).join('')}</li>`).join('')}</ul>` : '<p class="empty-msg">Sin cambios registrados.</p>'}</div>
+    <div class="card" id="histLabs"></div><div class="card" id="histGases"></div>
     <div class="card"><h4>Historial de tratamientos</h4>${meds.length ? `<ul class="plain">${meds.map(m => `<li><b>${h(m.nombre)}</b> ${badge(m.estado, m.estado === 'Activo' ? 'green' : 'muted')} <small>${m.inicio ? fmtD(m.inicio, true) : '?'} → ${m.fechaSuspension ? fmtD(m.fechaSuspension, true) : m.fin ? fmtD(m.fin, true) : '…'}</small></li>`).join('')}</ul>` : '<p class="empty-msg">Sin tratamientos.</p>'}</div></div>`;
+  await labList($('#histLabs'), pt, 'lab'); await labList($('#histGases'), pt, 'gas');
 }
 
 /* ============================== COMPARAR ============================== */
