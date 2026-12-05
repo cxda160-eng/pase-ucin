@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.6.0</small>
+    <small class="ver">v2.7.0</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -227,7 +227,11 @@ async function viewPase() {
     <label>Hoja PDF<select id="pPage"><option value="legal">Oficio / Legal</option><option value="a4">A4</option><option value="a3">A3</option></select></label>
     <span class="legend">Tocá una celda para editarla · <span class="ln-calc">ƒ calculado</span> · <span class="sd">s/d sin dato</span> · <span class="stale">dd/mm</span> dato de otro día · <span class="critbox"></span> crítico</span>
   </div>
-  <div id="paseOut"></div>`;
+  <div class="pase-tools no-print"><div id="paseIdx" class="pase-idx" hidden></div>
+    <label class="chk compact-sw"><input type="checkbox" id="pCompact" ${paseCompact ? 'checked' : ''}> Ver solo los nombres (tocá un paciente para abrirlo)</label></div>
+  <div id="paseOut"></div><button type="button" class="to-top no-print" id="toTop" title="Volver arriba">▲</button>`;
+  $('#pCompact').onchange = () => { paseCompact = $('#pCompact').checked; try { localStorage.setItem('paseCompact', paseCompact ? '1' : ''); } catch (e) {} render(); };
+  $('#toTop').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
   $('#pNote').value = await getUnitNote(App.ref);
   $('#pNote').onchange = async () => { await setUnitNote(App.ref, $('#pNote').value.trim()); render(); toast('Nota guardada'); };
   $('#pScope').value = paseOpts.scope; $('#pPage').value = Settings.get().pdfPage || 'legal';
@@ -254,10 +258,23 @@ async function viewPase() {
     $('#paseOut').innerHTML = `<div class="pase-doc">
       <div class="pase-title"><h2>${h(paseTitle(meta))}</h2>${meta.note ? `<b class="unit-note">${h(meta.note)}</b>` : ''}<span>${h(meta.scope)} · ${rows.length} paciente(s) · generado ${fmtStamp(meta.generated)} por ${h(meta.user)}</span></div>
       ${rows.length ? `<div class="table-wrap"><table class="pase"><thead><tr>${PASE_COLS.map((c, i) => `<th>${i + 1}. ${h(c)}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map((r, ri) => `${new Set(rows.map(x => sectorOf(x.pt))).size > 1 && (ri === 0 || sectorOf(rows[ri - 1].pt) !== sectorOf(r.pt)) ? `<tr class="sec-row"><th colspan="${PASE_COLS.length}">Sector ${h(sectorOf(r.pt))}</th></tr>` : ''}<tr class="${r.crit ? 'crit' : ''}">${r.cols.map((c, i) => `<td class="editable" data-pid="${r.pt.id}" data-col="${i}" data-label="${i + 1}. ${h(PASE_COLS[i])}">${i === 0 ? `<a class="open-ficha no-print" href="#/paciente/${r.pt.id}/resumen" title="Abrir ficha completa">ficha ↗</a>` : ''}${linesHTML(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+      <tbody>${rows.map((r, ri) => `${new Set(rows.map(x => sectorOf(x.pt))).size > 1 && (ri === 0 || sectorOf(rows[ri - 1].pt) !== sectorOf(r.pt)) ? `<tr class="sec-row"><th colspan="${PASE_COLS.length}">Sector ${h(sectorOf(r.pt))}</th></tr>` : ''}<tr id="pr-${r.pt.id}" class="pt-row sec-${sectorOf(r.pt).toLowerCase()} ${r.crit ? 'crit' : ''} ${paseCompact ? 'compact' : ''}">${r.cols.map((c, i) => `<td class="editable" data-pid="${r.pt.id}" data-col="${i}" data-label="${i + 1}. ${h(PASE_COLS[i])}">${i === 0 ? `<button type="button" class="tog-card no-print" data-tog title="Mostrar / ocultar el detalle">▾</button><a class="open-ficha no-print" href="#/paciente/${r.pt.id}/resumen" title="Abrir ficha completa">ficha ↗</a>` : ''}${linesHTML(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
       : '<p class="empty-msg">No hay pacientes para esta selección.</p>'}
       <p class="pase-foot">Confidencial — información clínica protegida (Ley 25.326). Documento de organización: no reemplaza la historia clínica.</p></div>`;
-    $$('#paseOut td.editable').forEach(td => td.onclick = (e) => { if (e.target.closest('a')) return; openSection(td.dataset.pid, COL_TAB[td.dataset.col]); });
+    $$('#paseOut td.editable').forEach(td => td.onclick = (e) => { if (e.target.closest('a')) return; const tr = td.closest('tr'); if (tr.classList.contains('compact')) { tr.classList.remove('compact'); return; } openSection(td.dataset.pid, COL_TAB[td.dataset.col]); });
+    // índice rápido de pacientes (salta a la tarjeta)
+    const idx = $('#paseIdx');
+    if (rows.length > 1) {
+      let last = null;
+      idx.innerHTML = rows.map(r => { const sc = sectorOf(r.pt); const lab = sc !== last ? `<span class="idx-sec">${h(sc === 'UCIN' ? 'UCIN' : sc === 'Intermedia' ? 'Interm.' : sc)}</span>` : ''; last = sc;
+        return lab + `<button type="button" class="idx-chip sec-${sc.toLowerCase()} ${r.crit ? 'crit' : ''}" data-go="${r.pt.id}"><b>${h(r.pt.cama)}</b> ${h((r.pt.apellido || '').split(' ')[0])}</button>`; }).join('');
+      idx.hidden = false;
+      $$('[data-go]', idx).forEach(b => b.onclick = () => { const tr = document.getElementById('pr-' + b.dataset.go); if (!tr) return;
+        tr.classList.remove('compact'); const y = tr.getBoundingClientRect().top + window.scrollY - (($('header.top') || {}).offsetHeight || 0) - idx.offsetHeight - 8;
+        window.scrollTo({ top: y, behavior: 'smooth' }); tr.classList.add('flash'); setTimeout(() => tr.classList.remove('flash'), 1400); });
+    } else idx.hidden = true;
+    // modo compacto: tocar el encabezado de la tarjeta la abre / cierra
+    $$('#paseOut [data-tog]').forEach(b => b.onclick = (e) => { e.stopPropagation(); b.closest('tr').classList.toggle('compact'); });
   };
   $('#pScope').onchange = () => { fillVal(); render(); };
   $('#pVal').onchange = render;
@@ -891,3 +908,8 @@ function balView(d) {
   ['ingresos', 'egresos'].forEach(k => { o[k] = w && has(d[k]) ? Math.round(num(d[k]) * w.v) : null; });
   return o;
 }
+
+let paseCompact = (() => { try { return !!localStorage.getItem('paseCompact'); } catch (e) { return false; } })();
+/* alto real del encabezado (cambia en iPhone por la muesca y el buscador) para las barras fijas */
+function syncHeaderH() { const hd = document.querySelector('header.top'); if (hd) document.documentElement.style.setProperty('--hdrH', hd.offsetHeight + 'px'); }
+window.addEventListener('resize', syncHeaderH); setInterval(syncHeaderH, 1500);
