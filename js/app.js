@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.8.0</small>
+    <small class="ver">v2.9.0</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -258,7 +258,7 @@ async function viewPase() {
     $('#paseOut').innerHTML = `<div class="pase-doc">
       <div class="pase-title"><h2>${h(paseTitle(meta))}</h2>${meta.note ? `<b class="unit-note">${h(meta.note)}</b>` : ''}<span>${h(meta.scope)} · ${rows.length} paciente(s) · generado ${fmtStamp(meta.generated)} por ${h(meta.user)}</span></div>
       ${rows.length ? `<div class="table-wrap"><table class="pase"><thead><tr>${PASE_COLS.map((c, i) => `<th>${i + 1}. ${h(c)}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map((r, ri) => `${new Set(rows.map(x => sectorOf(x.pt))).size > 1 && (ri === 0 || sectorOf(rows[ri - 1].pt) !== sectorOf(r.pt)) ? `<tr class="sec-row ${secCls(r.pt)}"><th colspan="${PASE_COLS.length}">Sector ${h(sectorOf(r.pt))}</th></tr>` : ''}<tr id="pr-${r.pt.id}" class="pt-row ${secCls(r.pt)} ${r.crit ? 'crit' : ''} ${paseCompact ? 'compact' : ''}">${r.cols.map((c, i) => `<td class="editable" data-pid="${r.pt.id}" data-col="${i}" data-label="${i + 1}. ${h(PASE_COLS[i])}">${i === 0 ? `<button type="button" class="tog-card no-print" data-tog title="Mostrar / ocultar el detalle">▾</button><a class="open-ficha no-print" href="#/paciente/${r.pt.id}/resumen" title="Abrir ficha completa">ficha ↗</a>` : ''}${linesHTML(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+      <tbody>${rows.map((r, ri) => `${new Set(rows.map(x => sectorOf(x.pt))).size > 1 && (ri === 0 || sectorOf(rows[ri - 1].pt) !== sectorOf(r.pt)) ? `<tr class="sec-row ${secCls(r.pt)}"><th colspan="${PASE_COLS.length}">Sector ${h(sectorOf(r.pt))}</th></tr>` : ''}<tr id="pr-${r.pt.id}" class="pt-row ${secCls(r.pt)} ${r.crit ? 'crit' : ''} ${paseCompact ? 'compact' : ''}">${r.cols.map((c, i) => `<td class="editable" data-pid="${r.pt.id}" data-col="${i}" data-label="${i + 1}. ${h(PASE_COLS[i])}">${i === 0 ? `<button type="button" class="tog-card no-print" data-tog title="Mostrar / ocultar el detalle">▾</button>${(() => { const n = studyImgs(ctx, r.pt.id).reduce((a, x) => a + x.imgs.length, 0); return n ? `<button type="button" class="img-btn no-print" data-imgs="${r.pt.id}" title="Ver imágenes (Rx, ecos)">🩻 Rx / imágenes (${n})</button>` : ''; })()}<a class="open-ficha no-print" href="#/paciente/${r.pt.id}/resumen" title="Abrir ficha completa">ficha ↗</a>` : ''}${linesHTML(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
       : '<p class="empty-msg">No hay pacientes para esta selección.</p>'}
       <p class="pase-foot">Confidencial — información clínica protegida (Ley 25.326). Documento de organización: no reemplaza la historia clínica.</p></div>`;
     $$('#paseOut td.editable').forEach(td => td.onclick = (e) => { if (e.target.closest('a')) return; const tr = td.closest('tr'); if (tr.classList.contains('compact')) { tr.classList.remove('compact'); return; } openSection(td.dataset.pid, COL_TAB[td.dataset.col]); });
@@ -273,6 +273,7 @@ async function viewPase() {
         tr.classList.remove('compact'); const y = tr.getBoundingClientRect().top + window.scrollY - (($('header.top') || {}).offsetHeight || 0) - idx.offsetHeight - 8;
         window.scrollTo({ top: y, behavior: 'smooth' }); tr.classList.add('flash'); setTimeout(() => tr.classList.remove('flash'), 1400); });
     } else idx.hidden = true;
+    $$('#paseOut [data-imgs]').forEach(b => b.onclick = (e) => { e.stopPropagation(); openImgViewer(ctx.patients.find(p => p.id === b.dataset.imgs), ctx); });
     // modo compacto: tocar el encabezado de la tarjeta la abre / cierra
     $$('#paseOut [data-tog]').forEach(b => b.onclick = (e) => { e.stopPropagation(); b.closest('tr').classList.toggle('compact'); });
   };
@@ -940,3 +941,36 @@ let paseCompact = (() => { try { return !!localStorage.getItem('paseCompact'); }
 /* alto real del encabezado (cambia en iPhone por la muesca y el buscador) para las barras fijas */
 function syncHeaderH() { const hd = document.querySelector('header.top'); if (hd) document.documentElement.style.setProperty('--hdrH', hd.offsetHeight + 'px'); }
 window.addEventListener('resize', syncHeaderH); setInterval(syncHeaderH, 1500);
+
+/* ===================== VISOR DE IMÁGENES (Rx / ecos) ===================== */
+function studyImgs(ctx, pid) {
+  return ((ctx.by.studies || {})[pid] || []).map(x => ({ st: x, imgs: x.imagenes && x.imagenes.length ? x.imagenes : x.imagen ? [x.imagen] : [] }))
+    .filter(x => x.imgs.length).sort((a, b) => (b.st.fecha || '').localeCompare(a.st.fecha || ''));
+}
+function openImgViewer(pt, ctx) {
+  if (!pt) return;
+  const all = studyImgs(ctx, pt.id), isRx = (x) => /radiog|rx/i.test(x.st.tipo || '') || /rx|radiog/i.test(x.st.otroTipo || '');
+  let only = all.some(isRx);
+  const m = openModal(`🩻 ${pt.cama}. ${ptName(pt)}`, '<div id="ivBody"></div>', { wide: true, cls: 'img-viewer', saveLabel: null });
+  const draw = () => {
+    const list = only ? all.filter(isRx) : all;
+    $('#ivBody', m).innerHTML = `<div class="iv-bar"><button type="button" class="chip ${only ? 'on' : ''}" data-f="rx">Solo Rx</button><button type="button" class="chip ${!only ? 'on' : ''}" data-f="all">Todas las imágenes (${all.reduce((a, x) => a + x.imgs.length, 0)})</button>
+      ${Auth.can('edit') ? `<button type="button" class="btn sm" data-addimg>＋ Agregar / editar</button>` : ''}</div>
+      ${list.length ? list.map(x => `<section class="iv-study"><h4>${h(x.st.tipo === 'Otro' ? x.st.otroTipo || 'Otro' : x.st.tipo)} · ${x.st.fecha ? fmtD(x.st.fecha, true) : 'sin fecha'}</h4>
+        ${x.st.resultado ? `<p class="iv-txt">${h(x.st.resultado)}</p>` : ''}
+        <div class="iv-imgs">${x.imgs.map(src => `<img src="${src}" class="iv-img" data-big alt="">`).join('')}</div></section>`).join('')
+      : '<p class="muted">No hay radiografías cargadas. Tocá "Todas las imágenes" o agregá una.</p>'}`;
+    $$('[data-f]', m).forEach(b => b.onclick = () => { only = b.dataset.f === 'rx'; draw(); });
+    const ad = $('[data-addimg]', m); if (ad) ad.onclick = () => { m._close && m._close(); openSection(pt.id, 'cult'); };
+    $$('[data-big]', m).forEach(img => img.onclick = () => openBigImg(img.src));
+  };
+  draw();
+}
+function openBigImg(src) {
+  const ov = document.createElement('div'); ov.className = 'big-img';
+  ov.innerHTML = `<div class="big-tools"><button type="button" data-z="-">－</button><button type="button" data-z="+">＋</button><button type="button" data-z="x">✕ Cerrar</button></div><div class="big-scroll"><img src="${src}" alt=""></div>`;
+  document.body.appendChild(ov);
+  let z = 1; const img = $('img', ov), set = () => { img.style.width = (100 * z) + '%'; };
+  $$('[data-z]', ov).forEach(b => b.onclick = () => { const k = b.dataset.z; if (k === 'x') return ov.remove(); z = Math.max(1, Math.min(4, z + (k === '+' ? .5 : -.5))); set(); });
+  img.ondblclick = () => { z = z > 1 ? 1 : 2.5; set(); };
+}
