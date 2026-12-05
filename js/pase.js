@@ -59,6 +59,8 @@ function computeAlerts(ctx, onlyPid) {
       if (h < 0) add('alta', 'Pendiente', `Vencido (${fmtD(x.fecha)}): ${x.descripcion}`);
       else if (h <= num(S.pendProx.horas)) add('info', 'Pendiente', `${h === 0 ? 'Hoy' : fmtD(x.fecha)}: ${x.descripcion}`);
     });
+    { const today = list(ctx, 'dailies', pt.id).find(d => d.date === ref && has(d.peso));
+      if (!today) { const last = prevWeighed(ctx, pt.id, ref); add('media', 'Peso', last ? `Peso del día sin actualizar (último: ${last.peso} g del ${fmtD(last.date)})` : 'Peso del día sin cargar'); } }
     if (S.estudios.on) pend.filter(x => x.tipo === 'proximo' && !x.fecha).forEach(x => add('info', 'Pendiente', `Sin fecha asignada: ${x.descripcion}`));
     if (S.screening.on) pend.filter(x => x.tipo === 'alejado' && /^Screening/.test(x.categoria || '')).forEach(x => add('info', 'Screening', `Screening neonatal pendiente${x.fecha ? ' (' + fmtD(x.fecha) + ')' : ''}`));
     if (S.alejados.on) pend.filter(x => x.tipo === 'alejado' && x.fecha && !/^Screening/.test(x.categoria || '')).forEach(x => {
@@ -139,7 +141,7 @@ function buildPaseRow(ctx, pt) {
   if (d) {
     const so = sMark(d), pv = Calc.pesoVar(d, prevWeighed(ctx, pt.id, d.date)), vp = Calc.vsPN(pt, d);
     push(2, has(pt.pesoNac) ? L(`PN: ${pt.pesoNac} g`) : SD('PN: '), (has(pt.tallaNac) || has(pt.pcNac)) ? L(`Al nacer: T ${pt.tallaNac ?? 's/d'} cm · PC ${pt.pcNac ?? 's/d'} cm`) : null,
-      has(d.peso) ? L(`P: ${d.peso} g`, so) : SD('P: '),
+      has(d.peso) ? L(`P: ${d.peso} g`, so) : SD('P: '), (d.date !== ctx.ref || !has(d.peso)) ? L('⚠ Peso de hoy sin actualizar', { r: true }) : null,
       pv ? L(`Var. día ant.: ${signed(pv.v, 0)} g`, { c: true, f: pv.f }) : null,
       vp ? L(`${vp.v < 0 ? 'Descenso' : 'Variación'} vs PN: ${signed(vp.v)} %`, { c: true, f: vp.f }) : null,
       ...balLines(d, so));

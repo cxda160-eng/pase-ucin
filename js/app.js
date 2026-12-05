@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.3.4</small>
+    <small class="ver">v2.4.0</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -45,6 +45,14 @@ function startApp() {
   };
   route();
 }
+/* Si la app queda abierta y cambia el día, la fecha de trabajo pasa sola al día nuevo (solo si estaba en "hoy") */
+let _lastToday = todayStr();
+function checkDayChange() {
+  const t = todayStr(); if (t === _lastToday) return;
+  const wasToday = App.ref === _lastToday; _lastToday = t;
+  if (wasToday && !document.querySelector('.modal-bg')) { App.ref = t; const r = $('#refDate'); if (r) r.value = t; updateRefLabel(); route(); toast('Nuevo día: ' + fmtD(t, true) + '. Cargá los pesos del día.'); }
+}
+setInterval(checkDayChange, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDayChange(); });
 function updateRefLabel() { const l = $('#refLabel'); if (l) l.textContent = (App.ref === todayStr() ? 'Hoy ' : 'Fecha de trabajo ') + fmtD(App.ref, true); }
 
 setInterval(() => {
@@ -351,7 +359,7 @@ async function tabBalance(pt, T, ctx) {
     <div class="calcs">${calcHTML('Diferencia con el PN', Calc.vsPN(pt, d), 'PN, fecha de nacimiento y peso del día')}${calcHTML('Velocidad desde el nacimiento', Calc.velPN(pt, d), 'PN y peso del día')}
       ${wc && wc.nadir ? calcHTML('Descenso máximo (nadir)', wc.nadir) : ''}${wc && wc.recup ? calcHTML('Recuperación del PN', wc.recup) : ''}</div>
     <h4 class="sec">Progresión de peso y crecimiento ponderal</h4>${weightProgressHTML(pt, ctx)}
-    <h4 class="sec">Peso y balance del día</h4><form id="bf">
+    <h4 class="sec">Peso y balance del día</h4>${!has(d.peso) ? `<div class="banner-warn"><b>⚠ Todavía no se cargó el peso del ${fmtD(App.ref)}.</b>${prev ? `<span>Último peso: ${prev.peso} g del ${fmtD(prev.date)} (queda guardado en ese día).</span>` : ''}</div>` : ''}<form id="bf">
     <p class="muted small">Cargá el peso y el volumen total de ingresos y egresos de las 24 h en ml. La app calcula ml/kg/día, E/I y RD. Las catarsis se registran aparte (no se suman a los egresos).</p>
     ${formHTML(F_BALANCE, balView(d))}
     <div class="calcs">${calcHTML('Variación de peso', Calc.pesoVar(d, prev), prev ? '' : 'no hay peso previo cargado')}${calcHTML('Ingresos', Calc.ingKg(d), 'ingresos y peso')}${calcHTML('Egresos', Calc.egrKg(d), 'egresos y peso')}
