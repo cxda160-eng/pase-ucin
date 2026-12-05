@@ -14,14 +14,16 @@ async function loadCtx(ref) {
   ctx.internados = ctx.patients.filter(x => x.estado !== 'Egresado').sort(bedSort);
   return ctx;
 }
-const SECTORS = ['UCIN', 'Intermedia', 'Prealta'];
+const SECTORS = ['UCIN', 'Intermedia', 'Prealta', 'Internación conjunta'];
 function sectorOf(p) {
   const t = String((p && p.sector) || '').trim().toLowerCase();
   if (!t || /^(uci|ucin|terapia|uti|neo)/.test(t)) return 'UCIN';
+  if (/^(pre|pr[eé]?alta)/.test(t)) return 'Prealta';
+  if (/conjunta|^rooming|^ic$/.test(t)) return 'Internación conjunta';
   if (/^int/.test(t)) return 'Intermedia';
-  if (/^(pre|pr[eé]?alta|rooming)/.test(t)) return 'Prealta';
   return p.sector;
 }
+function secCls(p) { return 'sec-' + sectorOf(p).toLowerCase().replace(/\s+/g, '-'); }
 function sectorRank(p) { const i = SECTORS.indexOf(sectorOf(p)); return i < 0 ? 0 : i; }
 function bedSort(a, b) { return sectorRank(a) - sectorRank(b) || String(a.cama || '').localeCompare(String(b.cama || ''), 'es', { numeric: true }); }
 function list(ctx, store, pid) { return (ctx.by[store] && ctx.by[store][pid]) || []; }

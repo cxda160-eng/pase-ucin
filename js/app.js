@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.7.1</small>
+    <small class="ver">v2.8.0</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -258,7 +258,7 @@ async function viewPase() {
     $('#paseOut').innerHTML = `<div class="pase-doc">
       <div class="pase-title"><h2>${h(paseTitle(meta))}</h2>${meta.note ? `<b class="unit-note">${h(meta.note)}</b>` : ''}<span>${h(meta.scope)} · ${rows.length} paciente(s) · generado ${fmtStamp(meta.generated)} por ${h(meta.user)}</span></div>
       ${rows.length ? `<div class="table-wrap"><table class="pase"><thead><tr>${PASE_COLS.map((c, i) => `<th>${i + 1}. ${h(c)}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map((r, ri) => `${new Set(rows.map(x => sectorOf(x.pt))).size > 1 && (ri === 0 || sectorOf(rows[ri - 1].pt) !== sectorOf(r.pt)) ? `<tr class="sec-row sec-${sectorOf(r.pt).toLowerCase()}"><th colspan="${PASE_COLS.length}">Sector ${h(sectorOf(r.pt))}</th></tr>` : ''}<tr id="pr-${r.pt.id}" class="pt-row sec-${sectorOf(r.pt).toLowerCase()} ${r.crit ? 'crit' : ''} ${paseCompact ? 'compact' : ''}">${r.cols.map((c, i) => `<td class="editable" data-pid="${r.pt.id}" data-col="${i}" data-label="${i + 1}. ${h(PASE_COLS[i])}">${i === 0 ? `<button type="button" class="tog-card no-print" data-tog title="Mostrar / ocultar el detalle">▾</button><a class="open-ficha no-print" href="#/paciente/${r.pt.id}/resumen" title="Abrir ficha completa">ficha ↗</a>` : ''}${linesHTML(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+      <tbody>${rows.map((r, ri) => `${new Set(rows.map(x => sectorOf(x.pt))).size > 1 && (ri === 0 || sectorOf(rows[ri - 1].pt) !== sectorOf(r.pt)) ? `<tr class="sec-row ${secCls(r.pt)}"><th colspan="${PASE_COLS.length}">Sector ${h(sectorOf(r.pt))}</th></tr>` : ''}<tr id="pr-${r.pt.id}" class="pt-row ${secCls(r.pt)} ${r.crit ? 'crit' : ''} ${paseCompact ? 'compact' : ''}">${r.cols.map((c, i) => `<td class="editable" data-pid="${r.pt.id}" data-col="${i}" data-label="${i + 1}. ${h(PASE_COLS[i])}">${i === 0 ? `<button type="button" class="tog-card no-print" data-tog title="Mostrar / ocultar el detalle">▾</button><a class="open-ficha no-print" href="#/paciente/${r.pt.id}/resumen" title="Abrir ficha completa">ficha ↗</a>` : ''}${linesHTML(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
       : '<p class="empty-msg">No hay pacientes para esta selección.</p>'}
       <p class="pase-foot">Confidencial — información clínica protegida (Ley 25.326). Documento de organización: no reemplaza la historia clínica.</p></div>`;
     $$('#paseOut td.editable').forEach(td => td.onclick = (e) => { if (e.target.closest('a')) return; const tr = td.closest('tr'); if (tr.classList.contains('compact')) { tr.classList.remove('compact'); return; } openSection(td.dataset.pid, COL_TAB[td.dataset.col]); });
@@ -266,8 +266,8 @@ async function viewPase() {
     const idx = $('#paseIdx');
     if (rows.length > 1) {
       let last = null;
-      idx.innerHTML = rows.map(r => { const sc = sectorOf(r.pt); const lab = sc !== last ? `<span class="idx-sec">${h(sc === 'UCIN' ? 'UCIN' : sc === 'Intermedia' ? 'Interm.' : sc)}</span>` : ''; last = sc;
-        return lab + `<button type="button" class="idx-chip sec-${sc.toLowerCase()} ${r.crit ? 'crit' : ''}" data-go="${r.pt.id}"><b>${h(r.pt.cama)}</b> ${h((r.pt.apellido || '').split(' ')[0])}</button>`; }).join('');
+      idx.innerHTML = rows.map(r => { const sc = sectorOf(r.pt); const lab = sc !== last ? `<span class="idx-sec">${h({ UCIN: 'UCIN', Intermedia: 'Interm.', Prealta: 'Prealta', 'Internación conjunta': 'Int. conj.' }[sc] || sc)}</span>` : ''; last = sc;
+        return lab + `<button type="button" class="idx-chip ${secCls(r.pt)} ${r.crit ? 'crit' : ''}" data-go="${r.pt.id}"><b>${h(r.pt.cama)}</b> ${h((r.pt.apellido || '').split(' ')[0])}</button>`; }).join('');
       idx.hidden = false;
       $$('[data-go]', idx).forEach(b => b.onclick = () => { const tr = document.getElementById('pr-' + b.dataset.go); if (!tr) return;
         tr.classList.remove('compact'); const y = tr.getBoundingClientRect().top + window.scrollY - (($('header.top') || {}).offsetHeight || 0) - idx.offsetHeight - 8;
@@ -298,17 +298,44 @@ async function viewPatient(id, tab) {
   const rd = latestRespDaily(ctx, pt.id, App.ref);
   const nAl = computeAlerts(ctx, pt.id).length;
   VIEW().innerHTML = `<div class="pt-head ${pt.complejidad === 'Crítico' ? 'crit' : ''}">
-      <div class="pt-bed">${h(pt.cama || '?')}<small>${h(pt.sector || 'cama')}</small></div>
+      <div class="pt-bed ${secCls(pt)}">${h(pt.cama || '?')}<small>${h(sectorOf(pt))}</small></div>
       <div class="pt-id"><h1>${h(ptName(pt))} ${pt.estado === 'Egresado' ? '<span class="badge muted">egresado</span>' : ''}</h1>
         <div class="pt-meta">${pt.hc ? 'HC ' + h(pt.hc) + ' · ' : ''}${has(pt.egNacSem) ? `EG nac ${pt.egNacSem}+${pt.egNacDias || 0} · ` : ''}${has(pt.pesoNac) ? `PN ${pt.pesoNac} g · ` : ''}
           ${eg ? `<span class="calcv" title="${h(eg.f)}">EGc ${h(eg.txt)} ƒ</span> · ` : ''}${ed ? `<span class="calcv" title="${h(ed.f)}">${h(ed.txt)} ƒ</span> · ` : ''}${di ? `<span class="calcv" title="${h(di.f)}">internación ${h(di.txt)} ƒ</span>` : ''}</div>
-        <div class="pt-dx">${h(pt.dxPrincipales || '')}</div></div>
+        <div class="pt-dx">${h(pt.dxPrincipales || '')}</div>
+        ${Auth.can('edit') ? `<div class="pt-actions">${pt.estado === 'Egresado' ? `<button class="btn sm" id="ptReing">↺ Reingresar</button>` : `<button class="btn sm" id="ptMove">⇄ Cambiar de sector / cama</button><button class="btn sm" id="ptAlta">🏠 Dar egreso (alta)</button>`}</div>` : ''}</div>
       <div class="pt-badges">${complexBadge(pt.complejidad)} ${supportBadge(rd && rd.resp.soporte)} ${d && has(d.peso) ? badge(d.peso + ' g' + (d.date !== App.ref ? ' (' + fmtD(d.date) + ')' : ''), 'blue') : ''} ${nAl ? badge('⚑ ' + nAl + ' alertas', 'amber') : ''}</div>
     </div>
     <nav class="tabs">${PT_TABS.map(([k, l]) => `<a href="#/paciente/${pt.id}/${k}" class="${k === tab ? 'active' : ''}">${l}</a>`).join('')}</nav>
     <div id="tab" class="tab-body"></div>`;
   const T = $('#tab');
+  bindPtActions(pt);
   await (TAB_FNS[tab] || tabResumen)(pt, T, ctx);
+}
+
+/* Cambio de sector / cama y egreso con un toque (queda en auditoría) */
+function bindPtActions(pt) {
+  const mv = $('#ptMove'), al = $('#ptAlta'), re = $('#ptReing');
+  if (mv) mv.onclick = () => {
+    const defs = [{ k: 'sector', l: 'Pasa a sector', t: 'sel', o: SECTORS, req: true }, { k: 'cama', l: 'Cama nueva', req: true }];
+    openModal('Cambiar de sector · ' + ptName(pt), `<p class="muted small">Sector actual: <b>${h(sectorOf(pt))}</b> · cama <b>${h(pt.cama || '')}</b>. Se conservan todos sus datos.</p>${formHTML(defs, { sector: sectorOf(pt), cama: pt.cama })}`, {
+      onSave: async (m) => { const v = readForm(m, defs); const cur = await DB.get('patients', pt.id);
+        logAudit('patients', pt.id, 'cambio de sector', [{ campo: 'sector', antes: sectorOf(cur), despues: v.sector }, { campo: 'cama', antes: cur.cama, despues: v.cama }], pt.id);
+        cur.sector = v.sector; cur.cama = v.cama; await DB.put('patients', cur); toast(`${ptName(pt)} pasa a ${v.sector} · cama ${v.cama}`); route(); }
+    });
+  };
+  if (al) al.onclick = () => {
+    const defs = [{ k: 'fechaEgreso', l: 'Fecha de egreso', t: 'date', req: true }, { k: 'tipoEgreso', l: 'Tipo de egreso', t: 'sel', o: CAT.egreso, req: true }, { k: 'obsEgreso', l: 'Observaciones (destino, seguimiento)', t: 'area', w: 3 }];
+    openModal('Egreso · ' + ptName(pt), `<p class="muted small">Sale del pase y del censo, pero <b>no se borra</b>: su historia queda guardada y se puede ver con "Incluir egresados" en el Censo o buscándolo por nombre/HC.</p>${formHTML(defs, { fechaEgreso: App.ref, tipoEgreso: 'Alta' })}`, {
+      saveLabel: 'Confirmar egreso',
+      onSave: async (m) => { const v = readForm(m, defs); const cur = await DB.get('patients', pt.id);
+        logAudit('patients', pt.id, 'egreso', [{ campo: 'estado', antes: cur.estado, despues: 'Egresado' }, { campo: 'tipo', antes: '', despues: v.tipoEgreso }], pt.id);
+        Object.assign(cur, v, { estado: 'Egresado' }); await DB.put('patients', cur); toast(`${ptName(pt)}: egreso registrado`); location.hash = '#/censo'; }
+    });
+  };
+  if (re) re.onclick = async () => { if (!confirm(`¿Reingresar a ${ptName(pt)} al censo?`)) return; const cur = await DB.get('patients', pt.id);
+    logAudit('patients', pt.id, 'reingreso', [{ campo: 'estado', antes: 'Egresado', despues: 'Internado' }], pt.id);
+    cur.estado = 'Internado'; await DB.put('patients', cur); toast('Reingresado'); route(); };
 }
 
 function dayBar(pt, label) {

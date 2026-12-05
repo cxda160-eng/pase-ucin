@@ -5,7 +5,7 @@
 
 const F_PATIENT = [
   { sec: 'Ubicación' },
-  { k: 'cama', l: 'Cama', req: true }, { k: 'sector', l: 'Sector', t: 'sel', o: ['UCIN', 'Intermedia', 'Prealta'] }, { k: 'complejidad', l: 'Nivel de complejidad', t: 'sel', o: CAT.complejidad },
+  { k: 'cama', l: 'Cama', req: true }, { k: 'sector', l: 'Sector', t: 'sel', o: ['UCIN', 'Intermedia', 'Prealta', 'Internación conjunta'] }, { k: 'complejidad', l: 'Nivel de complejidad', t: 'sel', o: CAT.complejidad },
   { sec: 'Identificación del RN' },
   { k: 'apellido', l: 'Apellido', req: true }, { k: 'nombre', l: 'Nombre', ph: 'o "RN de …"' }, { k: 'gemelar', l: 'Gemelar', ph: 'Gemelar I / II' },
   { k: 'hc', l: 'Historia clínica (HC)' }, { k: 'his', l: 'HIS' }, { k: 'dni', l: 'DNI del RN' },
