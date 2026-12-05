@@ -382,3 +382,5 @@ tr.sec-row.sec-intermedia th { border-left-color: #f6c400; } tr.sec-row.sec-prea
 .big-tools { display: flex; gap: .5rem; justify-content: flex-end; padding: calc(.5rem + var(--sat, 0px)) .6rem .5rem; }
 .big-tools button { background: rgba(255,255,255,.15); color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 8px; padding: .45rem .8rem; font-size: 1rem; }
 .big-scroll { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y pinch-zoom; } .big-scroll img { width: 100%; display: block; margin: 0 auto; }
+
+td .img-btn { background: var(--navy) !important; color: #fff !important; border-color: var(--navy) !important; font-size: .85rem; padding: .35rem .75rem; margin: 0 0 .4rem; }
