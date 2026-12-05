@@ -5,7 +5,7 @@
 
 const F_PATIENT = [
   { sec: 'Ubicación' },
-  { k: 'cama', l: 'Cama', req: true }, { k: 'sector', l: 'Sector', ph: 'Ej.: UCIN A' }, { k: 'complejidad', l: 'Nivel de complejidad', t: 'sel', o: CAT.complejidad },
+  { k: 'cama', l: 'Cama', req: true }, { k: 'sector', l: 'Sector', t: 'sel', o: ['UCIN', 'Intermedia', 'Prealta'] }, { k: 'complejidad', l: 'Nivel de complejidad', t: 'sel', o: CAT.complejidad },
   { sec: 'Identificación del RN' },
   { k: 'apellido', l: 'Apellido', req: true }, { k: 'nombre', l: 'Nombre', ph: 'o "RN de …"' }, { k: 'gemelar', l: 'Gemelar', ph: 'Gemelar I / II' },
   { k: 'hc', l: 'Historia clínica (HC)' }, { k: 'his', l: 'HIS' }, { k: 'dni', l: 'DNI del RN' },
@@ -56,7 +56,7 @@ const F_NUT = [
   { k: 'p', l: 'Fósforo', t: 'num', u: 'mg/kg/día' }, { k: 'otrosElectrolitos', l: 'Otros electrolitos', w: 2 },
   { sec: 'Enteral' },
   { k: 'fortificacion', l: 'Tipo de fortificación', w: 2 }, { k: 'tolerancia', l: 'Tolerancia alimentaria' },
-  { k: 'deposiciones', l: 'Deposiciones' }, { k: 'residuo', l: 'Residuo gástrico' }, { k: 'objetivo', l: 'Objetivo nutricional y progresión', t: 'area', w: 3 }
+  { k: 'deposiciones', l: 'Deposiciones' }, { k: 'residuo', l: 'Residuo gástrico' }, { k: 'objetivo', l: 'Objetivo nutricional y progresión', t: 'area', w: 3 }, { k: 'tecnica', l: 'Técnica alimentaria / fonoaudiología', t: 'area', w: 3, ph: 'Ej.: 3-12 hasta 30 ml por biberón + GVG; PMLD' }
 ];
 
 const F_RESP_COMMON = [

@@ -14,7 +14,10 @@ async function loadCtx(ref) {
   ctx.internados = ctx.patients.filter(x => x.estado !== 'Egresado').sort(bedSort);
   return ctx;
 }
-function bedSort(a, b) { return String(a.cama || '').localeCompare(String(b.cama || ''), 'es', { numeric: true }); }
+const SECTORS = ['UCIN', 'Intermedia', 'Prealta'];
+function sectorOf(p) { return (p && p.sector) || 'UCIN'; }
+function sectorRank(p) { const i = SECTORS.indexOf(sectorOf(p)); return i < 0 ? 99 : i; }
+function bedSort(a, b) { return sectorRank(a) - sectorRank(b) || String(a.cama || '').localeCompare(String(b.cama || ''), 'es', { numeric: true }); }
 function list(ctx, store, pid) { return (ctx.by[store] && ctx.by[store][pid]) || []; }
 
 function dailyFor(ctx, pid, ref) {
@@ -144,9 +147,10 @@ function buildPaseRow(ctx, pt) {
       has(d.peso) ? L(`P: ${d.peso} g`, so) : SD('P: '), (d.date !== ctx.ref || !has(d.peso)) ? L('⚠ Peso de hoy sin actualizar', { r: true }) : null,
       pv ? L(`Var. día ant.: ${signed(pv.v, 0)} g`, { c: true, f: pv.f }) : null,
       vp ? L(`${vp.v < 0 ? 'Descenso' : 'Variación'} vs PN: ${signed(vp.v)} %`, { c: true, f: vp.f }) : null,
-      ...balLines(d, so));
-    if (has(d.longitud) || has(d.pc) || d.pesoPc) push(2, L('Antropometría', { b: true }), d.pesoPc ? L(`P ${d.peso ?? ''} (${d.pesoPc})`) : null,
-      has(d.longitud) ? L(`T ${d.longitud}${d.longPc ? ' ' + d.longPc : ''}`) : null, has(d.pc) ? L(`PC ${d.pc}${d.pcPc ? ' ' + d.pcPc : ''}`) : null);
+      ...balLines(d, so, sectorOf(pt) === 'UCIN'));
+    const an = list(ctx, 'dailies', pt.id).filter(x => x.date <= ref && (has(x.longitud) || has(x.pc))).sort((x, y) => y.date.localeCompare(x.date))[0];
+    if (an) push(2, L(`Antropometría ${fmtD(an.date)}`, { b: true }), has(an.peso) ? L(`P ${an.peso}${an.pesoPc ? ' (' + an.pesoPc + ')' : ''}`) : null,
+      has(an.longitud) ? L(`T ${an.longitud}${an.longPc ? ' (' + an.longPc + ')' : ''}`) : null, has(an.pc) ? L(`PC ${an.pc}${an.pcPc ? ' (' + an.pcPc + ')' : ''}`) : null, V('IS: ', an.is));
   } else push(2, SD('Peso del día '));
 
   /* 4. Vías */
@@ -171,6 +175,7 @@ function buildPaseRow(ctx, pt) {
       V('Kcal: ', n.kcal), V('Prot: ', n.prot), V('Líp: ', n.lip), V('Na: ', n.na), V('K: ', n.k), V('Ca: ', n.ca), V('P: ', n.p),
       V('Otros: ', n.otrosElectrolitos), V('Fortif.: ', n.fortificacion), V('Tolerancia: ', n.tolerancia),
       V('Deposiciones: ', n.deposiciones), V('Residuo: ', n.residuo), V('Objetivo: ', n.objetivo));
+    if (has(n.tecnica)) push(4, L('Técnica alimentaria / fono', { b: true }), ...String(n.tecnica).split('\n').filter(x => x.trim()).map(x => L(x.trim())));
   } else push(4, SD('Aportes '));
 
   /* 6. Respiratorio (con EAB) */
@@ -328,7 +333,8 @@ function exportSimpleExcel(name, head, rows) {
   XLSX.writeFile(wb, `${name}_${todayStr()}.xlsx`);
 }
 
-function balLines(d, so) {
+function balLines(d, so, full = true) {
+  if (!full && !['ingresos', 'egresos', 'catarsis'].some(k => has(d && d[k]))) return [];
   const vi = Calc._vol(d, 'ingresos'), ve = Calc._vol(d, 'egresos'), ik = Calc.ingKg(d), ek = Calc.egrKg(d), rd = Calc.rd(d);
   const io = (lbl, v, k) => !v ? SD(lbl + ': ') : L(`${lbl}: ${v.ml !== null ? Math.round(v.ml) + ' ml' : ''}${k ? (v.ml !== null ? ' · ' : '') + k.txt : ''}`, Object.assign(k ? { c: true, f: k.f } : {}, so));
   return [io('I', vi, ik), io('E', ve, ek), C('E/I: ', Calc.relEI(d)), rd ? C('RD: ', rd) : has(d.rd) ? L(`RD: ${d.rd}`, so) : SD('RD: '), has(d && d.catarsis) ? L(`Cx: ${d.catarsis}`, so) : SD('Cx: ')];

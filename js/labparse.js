@@ -9,16 +9,16 @@
 const LabParse = (() => {
   const KEYS = [
     [/^(hb|hgb|hemoglobina)$/i, 'hb'], [/^(hto|htc|hcto|hematocrito)$/i, 'hto'],
-    [/^(gb|hmg|leucocitos|glob\.?\s*blancos)$/i, 'gb'], [/^(pla|plaq|plaquetas|plt)$/i, 'plaq'],
-    [/^(ret|retis|reticulocitos)$/i, 'ret'], [/^ferritina$/i, 'ferr'],
+    [/^(gb|hmg|leucocitos|glob\.?\s*blancos)$/i, 'gb'], [/^(pla|plaq|plaquetas|plt|plq|pl)$/i, 'plaq'],
+    [/^(ret|reti|retis|reis|retos|reticulocitos)$/i, 'ret'], [/^ferritina$/i, 'ferr'],
     [/^(cai|ca\+\+|ca\s*i|ca\s*io?nico)$/i, 'cai'], [/^(ca|cat|ca\s*total|calcio)$/i, 'ca'],
-    [/^(p|fos|fosforo|fósforo|f)$/i, 'p'], [/^(mg|magnesio)$/i, 'mg'],
-    [/^(glu|gluc|glucemia|glicemia|g)$/i, 'glu'], [/^(dx|dxt|hgt|dextro)$/i, 'dxt'],
+    [/^(p|fos|fosforo|fósforo|f)$/i, 'p'], [/^(mg|mgn|magnesio)$/i, 'mg'],
+    [/^(glu|gluc|gl|glucemia|glicemia|g)$/i, 'glu'], [/^(dx|dxt|hgt|dextro)$/i, 'dxt'],
     [/^(u|ur|urea)$/i, 'urea'], [/^(cr|crea|cea|creat|creatinina)$/i, 'crea'],
     [/^(lac|lact|al|[aá]c\.?\s*l[aá]ct\.?|[aá]c\s*l[aá]ctico|ácido\s*láctico|lactato)$/i, 'lact'],
     [/^(btc)$/i, 'btc'], [/^(bt|bil\s*total)$/i, 'bt'], [/^(bd|bil\s*directa)$/i, 'bd'],
     [/^(got|tgo|ast)$/i, 'got'], [/^(gpt|tgp|alt)$/i, 'gpt'], [/^fal$/i, 'fal'], [/^ggt$/i, 'ggt'],
-    [/^(pt|prot|proteinas|proteínas)$/i, 'prot'], [/^(alb|albumina|albúmina)$/i, 'alb'],
+    [/^(pt|pr|prot|proteinas|proteínas)$/i, 'prot'], [/^(alb|albu|albumina|albúmina)$/i, 'alb'],
     [/^pcr$/i, 'pcr'], [/^(pct|procalcitonina)$/i, 'pct'], [/^(tg|trigliceridos|triglicéridos)$/i, 'tg'],
     [/^(ct|colesterol)$/i, 'ct'], [/^(na)$/i, 'na'], [/^(k)$/i, 'k'], [/^(cl)$/i, 'cl']
   ];
@@ -47,13 +47,15 @@ const LabParse = (() => {
         lab.forEach(x => take(WBC[(x[1] || x[4]).toLowerCase()], numOf(x[2] || x[3]))); cut(all); return all;
       }
       const parts = inner.split('/').map(x => x.trim());
-      if (parts.length >= 3 && parts.length <= 5 && parts.every(x => /^\d+(?:[.,]\d+)?$/.test(x))) {
+      if (parts.length >= 2 && parts.length <= 5 && parts.every(x => /^\d+(?:[.,]\d+)?$/.test(x))) {
         ['neut', 'linf', 'mono', 'eos', 'baso'].slice(0, parts.length).forEach((k, i) => take(k, numOf(parts[i]))); cut(all);
       }
       return all;
     });
+    // barras usadas como separador entre analitos ("109/CA++ 1.35/HCTO 36")
+    s = s.replace(/\/(?=\s*[A-Za-zÁÉÍÓÚáéíóúñ])/g, ' ');
     // 2) Ionograma Na/K/Cl (Na entre 100 y 180)
-    s = s.replace(/(?:\b(?:iono(?:grama)?|na)\s*)?\b(1[0-7]\d(?:[.,]\d)?)\s*\/\s*([\d.,]+|-|\*)?\s*\/\s*([\d.,]+|-|\*)?(?=[\s·,;]|$)/gi, (all, na, k, cl) => {
+    s = s.replace(/(?:\b(?:iono(?:grama)?|ion|ino|na)\s*)?\b(1[0-7]\d(?:[.,]\d)?)\s*\/\s*([\d.,]+|-|\*)?\s*\/\s*([\d.,]+|-|\*)?(?=[\s·,;]|$)/gi, (all, na, k, cl) => {
       take('na', numOf(na)); if (k && !/[-*]/.test(k)) take('k', numOf(k)); if (cl && !/[-*]/.test(cl)) take('cl', numOf(cl)); used.push(all); return ' ';
     });
     // Cr x/y → creatinina / urea ; "Iono 138" solo (sodio)

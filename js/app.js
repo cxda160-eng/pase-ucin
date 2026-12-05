@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.4.0</small>
+    <small class="ver">v2.5.0</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -166,7 +166,7 @@ async function viewDashboard() {
 const censoFilter = { cama: '', egMin: '', egMax: '', dx: '', soporte: '', complejidad: '', sector: '', egresados: false };
 async function viewCenso() {
   const ctx = await loadCtx(App.ref);
-  const sectors = [...new Set(ctx.patients.map(p => p.sector).filter(Boolean))];
+  const sectors = [...new Set(ctx.patients.map(sectorOf))].sort((a, b) => SECTORS.indexOf(a) - SECTORS.indexOf(b));
   VIEW().innerHTML = `<div class="page-head"><h1>Censo UCIN</h1><div class="actions"><button class="btn" id="cxls">Excel</button><a class="btn primary edit-only" href="#/paciente/nuevo">＋ Nuevo paciente</a></div></div>
   <div class="card filters">
     <label>Cama<input id="fc" value="${h(censoFilter.cama)}"></label>
@@ -194,19 +194,19 @@ async function viewCenso() {
       if (f.soporte === '__noinv' && !isNonInvasive(sop)) return false;
       if (f.soporte && !f.soporte.startsWith('__') && sop !== f.soporte) return false;
       if (f.complejidad && p.complejidad !== f.complejidad) return false;
-      if (f.sector && p.sector !== f.sector) return false;
+      if (f.sector && sectorOf(p) !== f.sector) return false;
       return true;
     });
     $('#ctbl').innerHTML = `<thead><tr><th>Cama</th><th>Paciente</th><th>HC</th><th>EG nac / PN</th><th>EG corr <i class="fx">ƒ</i></th><th>Edad <i class="fx">ƒ</i></th><th>Peso día</th><th>Soporte</th><th>Diagnósticos</th><th>Complejidad</th><th>Día int. <i class="fx">ƒ</i></th></tr></thead>
     <tbody>${rows.map(({ p, sop, d }) => `<tr class="${p.complejidad === 'Crítico' ? 'crit' : ''} ${p.estado === 'Egresado' ? 'dim' : ''}" data-id="${p.id}">
-      <td><b>${h(p.cama)}</b>${p.sector ? `<small>${h(p.sector)}</small>` : ''}</td><td><b>${h(ptName(p))}</b>${p.estado === 'Egresado' ? ' <span class="badge muted">egresado</span>' : ''}</td><td>${h(p.hc || '')}</td>
+      <td><b>${h(p.cama)}</b><small>${h(sectorOf(p))}</small></td><td><b>${h(ptName(p))}</b>${p.estado === 'Egresado' ? ' <span class="badge muted">egresado</span>' : ''}</td><td>${h(p.hc || '')}</td>
       <td>${has(p.egNacSem) ? `${p.egNacSem}+${p.egNacDias || 0}` : '<span class="sd">s/d</span>'} · ${has(p.pesoNac) ? p.pesoNac + ' g' : '<span class="sd">s/d</span>'}</td>
       <td class="calcv">${h((Calc.egCorr(p, App.ref) || {}).txt || '—')}</td><td class="calcv">${h((Calc.edad(p, App.ref) || {}).txt || '—')}</td>
       <td>${d && has(d.peso) ? d.peso + ' g' + (d.date !== App.ref ? ` <span class="stale">${fmtD(d.date)}</span>` : '') : '<span class="sd">s/d</span>'}</td>
       <td>${supportBadge(sop)}</td><td class="dx">${h(p.dxPrincipales || '')}</td><td>${complexBadge(p.complejidad)}</td><td class="calcv">${h((Calc.dayN(p.fechaIngreso, App.ref) || {}).v ?? '—')}</td></tr>`).join('') || '<tr><td colspan="11" class="empty-msg">Sin pacientes con estos filtros.</td></tr>'}</tbody>`;
     $$('#ctbl tbody tr[data-id]').forEach(tr => tr.onclick = () => location.hash = `#/paciente/${tr.dataset.id}/resumen`);
     $('#cxls').onclick = () => exportSimpleExcel('Censo_UCIN', ['Cama', 'Sector', 'Paciente', 'HC', 'EG nac', 'PN (g)', 'EG corr (calc)', 'Edad días (calc)', 'Peso día (g)', 'Soporte', 'Dx principales', 'Complejidad'],
-      rows.map(({ p, sop, d }) => [p.cama, p.sector, ptName(p), p.hc, has(p.egNacSem) ? `${p.egNacSem}+${p.egNacDias || 0}` : '', num(p.pesoNac), (Calc.egCorr(p, App.ref) || {}).txt || '', (Calc.edad(p, App.ref) || {}).v ?? '', num(d && d.peso), sop || '', p.dxPrincipales || '', p.complejidad || '']));
+      rows.map(({ p, sop, d }) => [p.cama, sectorOf(p), ptName(p), p.hc, has(p.egNacSem) ? `${p.egNacSem}+${p.egNacDias || 0}` : '', num(p.pesoNac), (Calc.egCorr(p, App.ref) || {}).txt || '', (Calc.edad(p, App.ref) || {}).v ?? '', num(d && d.peso), sop || '', p.dxPrincipales || '', p.complejidad || '']));
   };
   $$('.filters input, .filters select').forEach(el => el.oninput = el.onchange = render);
   render();
@@ -217,11 +217,11 @@ const paseOpts = { scope: 'censo', value: '' };
 async function viewPase() {
   const ctx = await loadCtx(App.ref);
   const pts = ctx.internados;
-  const sectors = [...new Set(pts.map(p => p.sector).filter(Boolean))];
+  const sectors = [...new Set(pts.map(sectorOf))];
   VIEW().innerHTML = `<div class="page-head no-print"><h1>Pase diario</h1>
     <div class="actions"><button class="btn" id="pPrint">⎙ Imprimir</button><button class="btn" id="pPdf">PDF</button><button class="btn" id="pXls">Excel</button></div></div>
   <div class="card filters no-print">
-    <label>Vista<select id="pScope"><option value="censo">Censo completo UCIN</option><option value="sector">Por sector</option><option value="cama">Por cama</option><option value="paciente">Por paciente</option></select></label>
+    <label>Vista<select id="pScope"><option value="censo">Censo completo (todos los sectores)</option><option value="sector">Por sector</option><option value="cama">Por cama</option><option value="paciente">Por paciente</option></select></label>
     <label id="pValWrap">Selección<select id="pVal"></select></label>
     <label class="wide">Nota del día (encabezado)<input id="pNote" placeholder="Ej.: NPT: inicio vence 09/12" ${Auth.can('edit') ? '' : 'disabled'}></label>
     <label>Hoja PDF<select id="pPage"><option value="legal">Oficio / Legal</option><option value="a4">A4</option><option value="a3">A3</option></select></label>
@@ -243,7 +243,7 @@ async function viewPase() {
   const render = () => {
     paseOpts.scope = $('#pScope').value; paseOpts.value = $('#pVal').value;
     let sel = pts;
-    if (paseOpts.scope === 'sector') sel = pts.filter(p => p.sector === paseOpts.value);
+    if (paseOpts.scope === 'sector') sel = pts.filter(p => sectorOf(p) === paseOpts.value);
     if (paseOpts.scope === 'cama' || paseOpts.scope === 'paciente') sel = pts.filter(p => p.id === paseOpts.value);
     rows = sel.map(p => buildPaseRow(ctx, p));
     Object.assign(meta, {
@@ -254,7 +254,7 @@ async function viewPase() {
     $('#paseOut').innerHTML = `<div class="pase-doc">
       <div class="pase-title"><h2>${h(paseTitle(meta))}</h2>${meta.note ? `<b class="unit-note">${h(meta.note)}</b>` : ''}<span>${h(meta.scope)} · ${rows.length} paciente(s) · generado ${fmtStamp(meta.generated)} por ${h(meta.user)}</span></div>
       ${rows.length ? `<div class="table-wrap"><table class="pase"><thead><tr>${PASE_COLS.map((c, i) => `<th>${i + 1}. ${h(c)}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map(r => `<tr class="${r.crit ? 'crit' : ''}">${r.cols.map((c, i) => `<td class="editable" data-pid="${r.pt.id}" data-col="${i}" data-label="${i + 1}. ${h(PASE_COLS[i])}">${i === 0 ? `<a class="open-ficha no-print" href="#/paciente/${r.pt.id}/resumen" title="Abrir ficha completa">ficha ↗</a>` : ''}${linesHTML(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+      <tbody>${rows.map((r, ri) => `${new Set(rows.map(x => sectorOf(x.pt))).size > 1 && (ri === 0 || sectorOf(rows[ri - 1].pt) !== sectorOf(r.pt)) ? `<tr class="sec-row"><th colspan="${PASE_COLS.length}">Sector ${h(sectorOf(r.pt))}</th></tr>` : ''}<tr class="${r.crit ? 'crit' : ''}">${r.cols.map((c, i) => `<td class="editable" data-pid="${r.pt.id}" data-col="${i}" data-label="${i + 1}. ${h(PASE_COLS[i])}">${i === 0 ? `<a class="open-ficha no-print" href="#/paciente/${r.pt.id}/resumen" title="Abrir ficha completa">ficha ↗</a>` : ''}${linesHTML(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
       : '<p class="empty-msg">No hay pacientes para esta selección.</p>'}
       <p class="pase-foot">Confidencial — información clínica protegida (Ley 25.326). Documento de organización: no reemplaza la historia clínica.</p></div>`;
     $$('#paseOut td.editable').forEach(td => td.onclick = (e) => { if (e.target.closest('a')) return; openSection(td.dataset.pid, COL_TAB[td.dataset.col]); });
