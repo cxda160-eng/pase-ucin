@@ -344,3 +344,22 @@ tr.pt-row.flash { animation: flashrow 1.4s ease-out; }
   tr.pt-row.compact { margin-bottom: .5rem; }
 }
 @media (max-width: 860px) { table.pase td:first-child a.open-ficha.no-print { color: #fff !important; opacity: .85; } }
+
+/* ---- Semáforo por sector: UCIN rojo · Intermedia amarillo · Prealta verde ---- */
+@media (max-width: 860px) {
+  table.pase tr.pt-row td:first-child { background: #c62828 !important; color: #fff; }
+  table.pase tr.pt-row.sec-intermedia td:first-child { background: #f6c400 !important; color: #2b2200; }
+  table.pase tr.pt-row.sec-prealta td:first-child { background: #2e7d32 !important; color: #fff; }
+  table.pase tr.pt-row td:first-child::before { color: rgba(255,255,255,.8); }
+  table.pase tr.pt-row.sec-intermedia td:first-child::before, table.pase tr.pt-row.sec-intermedia td:first-child .ln-calc,
+  table.pase tr.pt-row.sec-intermedia td:first-child .sd { color: #5a4a00 !important; }
+  table.pase tr.pt-row.sec-intermedia td:first-child a.open-ficha.no-print { color: #2b2200 !important; }
+  table.pase tr.pt-row.sec-intermedia .tog-card { color: #2b2200; border-color: rgba(43,34,0,.45); background: rgba(255,255,255,.35); }
+  /* crítico: borde negro grueso + etiqueta, para no confundirse con el rojo de UCIN */
+  table.pase tr.pt-row.crit { border: 3px solid #111 !important; }
+  table.pase tr.pt-row.crit td:first-child .ln:first-of-type::after { content: " ⚠ CRÍTICO"; font-size: .7rem; font-weight: 800; background: #111; color: #fff; padding: .1rem .35rem; border-radius: 4px; margin-left: .35rem; vertical-align: middle; }
+}
+.idx-chip { background: #fdecec; border-color: #e7a4a4; } .idx-chip.sec-intermedia { background: #fff6cc; border-color: #e6c84d; } .idx-chip.sec-prealta { background: #e6f4e7; border-color: #8cc490; }
+.idx-chip.crit { border: 2px solid #111; color: #111; font-weight: 700; }
+tr.sec-row.sec-ucin th, tr.sec-row th { border-left: 6px solid #c62828; }
+tr.sec-row.sec-intermedia th { border-left-color: #f6c400; } tr.sec-row.sec-prealta th { border-left-color: #2e7d32; }

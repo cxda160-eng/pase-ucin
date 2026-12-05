@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.7.0</small>
+    <small class="ver">v2.7.1</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -258,7 +258,7 @@ async function viewPase() {
     $('#paseOut').innerHTML = `<div class="pase-doc">
       <div class="pase-title"><h2>${h(paseTitle(meta))}</h2>${meta.note ? `<b class="unit-note">${h(meta.note)}</b>` : ''}<span>${h(meta.scope)} · ${rows.length} paciente(s) · generado ${fmtStamp(meta.generated)} por ${h(meta.user)}</span></div>
       ${rows.length ? `<div class="table-wrap"><table class="pase"><thead><tr>${PASE_COLS.map((c, i) => `<th>${i + 1}. ${h(c)}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map((r, ri) => `${new Set(rows.map(x => sectorOf(x.pt))).size > 1 && (ri === 0 || sectorOf(rows[ri - 1].pt) !== sectorOf(r.pt)) ? `<tr class="sec-row"><th colspan="${PASE_COLS.length}">Sector ${h(sectorOf(r.pt))}</th></tr>` : ''}<tr id="pr-${r.pt.id}" class="pt-row sec-${sectorOf(r.pt).toLowerCase()} ${r.crit ? 'crit' : ''} ${paseCompact ? 'compact' : ''}">${r.cols.map((c, i) => `<td class="editable" data-pid="${r.pt.id}" data-col="${i}" data-label="${i + 1}. ${h(PASE_COLS[i])}">${i === 0 ? `<button type="button" class="tog-card no-print" data-tog title="Mostrar / ocultar el detalle">▾</button><a class="open-ficha no-print" href="#/paciente/${r.pt.id}/resumen" title="Abrir ficha completa">ficha ↗</a>` : ''}${linesHTML(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+      <tbody>${rows.map((r, ri) => `${new Set(rows.map(x => sectorOf(x.pt))).size > 1 && (ri === 0 || sectorOf(rows[ri - 1].pt) !== sectorOf(r.pt)) ? `<tr class="sec-row sec-${sectorOf(r.pt).toLowerCase()}"><th colspan="${PASE_COLS.length}">Sector ${h(sectorOf(r.pt))}</th></tr>` : ''}<tr id="pr-${r.pt.id}" class="pt-row sec-${sectorOf(r.pt).toLowerCase()} ${r.crit ? 'crit' : ''} ${paseCompact ? 'compact' : ''}">${r.cols.map((c, i) => `<td class="editable" data-pid="${r.pt.id}" data-col="${i}" data-label="${i + 1}. ${h(PASE_COLS[i])}">${i === 0 ? `<button type="button" class="tog-card no-print" data-tog title="Mostrar / ocultar el detalle">▾</button><a class="open-ficha no-print" href="#/paciente/${r.pt.id}/resumen" title="Abrir ficha completa">ficha ↗</a>` : ''}${linesHTML(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
       : '<p class="empty-msg">No hay pacientes para esta selección.</p>'}
       <p class="pase-foot">Confidencial — información clínica protegida (Ley 25.326). Documento de organización: no reemplaza la historia clínica.</p></div>`;
     $$('#paseOut td.editable').forEach(td => td.onclick = (e) => { if (e.target.closest('a')) return; const tr = td.closest('tr'); if (tr.classList.contains('compact')) { tr.classList.remove('compact'); return; } openSection(td.dataset.pid, COL_TAB[td.dataset.col]); });
