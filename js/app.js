@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.5.2</small>
+    <small class="ver">v2.6.0</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -540,16 +540,32 @@ async function tabCult(pt, T) {
     row: (c) => `<div><b>${h(c.tipo)}</b> ${c.material ? '(' + h(c.material) + ')' : ''} · ${fmtD(c.fecha, true)} ${badge(c.estado, { Pendiente: 'amber', Positivo: 'red', Negativo: 'green' }[c.estado])}
       ${c.microorganismo ? `<div class="sub"><b>${h(c.microorganismo)}</b></div>` : ''}${c.resultado ? `<div class="sub">${h(c.resultado)}</div>` : ''}${c.antibiograma ? `<div class="sub">ATB: ${h(c.antibiograma)}</div>` : ''}</div>`
   });
-  let pendingImg;
+  let imgs = [];
+  const imgsOf = (o) => (o.imagenes && o.imagenes.length ? o.imagenes : o.imagen ? [o.imagen] : []);
+  const drawPrev = (m) => { $('[data-prev]', m).innerHTML = imgs.length ? imgs.map((src, i) => `<div class="thumb-wrap"><img src="${src}" class="thumb-lg">${Auth.can('edit') ? `<button type="button" class="thumb-x" data-rmi="${i}" title="Quitar">✕</button>` : ''}</div>`).join('') : '<span class="muted small">Sin imágenes</span>';
+    $$('[data-rmi]', m).forEach(b => b.onclick = () => { imgs.splice(+b.dataset.rmi, 1); drawPrev(m); }); };
   await crudList($('#sl'), {
     store: 'studies', pid: pt.id, defs: F_STUDY, title: 'Estudios complementarios', wide: true,
     defaults: () => ({ fecha: App.ref }),
     rows: (it) => it.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')),
-    extraForm: (o) => `<div class="img-field"><label>Imagen (Rx, eco, informe) ${Auth.can('edit') ? '<input type="file" accept="image/*" capture="environment" data-img>' : ''}</label>
-      <div data-prev>${o.imagen ? `<img src="${o.imagen}" class="thumb-lg">` : '<span class="muted small">Sin imagen</span>'}</div>${o.imagen && Auth.can('edit') ? '<label class="chk"><input type="checkbox" data-rmimg> Quitar imagen</label>' : ''}</div>`,
-    onOpen: (m) => { pendingImg = undefined; const inp = $('[data-img]', m); if (inp) inp.onchange = async () => { const f = inp.files[0]; if (!f) return; pendingImg = await fileToImage(f); $('[data-prev]', m).innerHTML = `<img src="${pendingImg}" class="thumb-lg">`; }; },
-    beforeSave: (o, m) => { if (pendingImg) o.imagen = pendingImg; const rm = $('[data-rmimg]', m); if (rm && rm.checked) o.imagen = null; },
-    row: (s) => `<div class="study">${s.imagen ? `<img src="${s.imagen}" class="thumb" data-zoom>` : ''}<div><b>${h(s.tipo === 'Otro' ? s.otroTipo || 'Otro' : s.tipo)}</b> · ${s.fecha ? fmtD(s.fecha, true) : '<span class="sd">s/d</span>'}
+    extraForm: (o) => `<div class="img-field"><b>Imágenes (Rx, eco, informe)</b>
+      ${Auth.can('edit') ? `<div class="img-btns"><label class="btn sm primary">🖼 Elegir de la galería<input type="file" accept="image/*" multiple hidden data-gal></label>
+        <label class="btn sm">📷 Sacar foto<input type="file" accept="image/*" capture="environment" hidden data-cam></label><span class="muted small" data-imgmsg></span></div>` : ''}
+      <div class="thumbs" data-prev></div></div>`,
+    onOpen: (m, o) => {
+      imgs = imgsOf(o || {}).slice(); drawPrev(m);
+      const add = async (inp) => { const msg = $('[data-imgmsg]', m); const files = [...inp.files]; if (!files.length) return;
+        msg.textContent = ' Procesando…';
+        for (const f of files) { try { imgs.push(await fileToImage(f, 1400, 0.78)); } catch (e) { toast('No se pudo leer una imagen: ' + e.message, 'err'); } }
+        inp.value = ''; msg.textContent = ''; drawPrev(m); };
+      $$('[data-gal], [data-cam]', m).forEach(inp => inp.onchange = () => add(inp));
+    },
+    beforeSave: (o) => {
+      const tot = imgs.reduce((a, x) => a + x.length, 0);
+      if (tot > 600000) throw new Error(`Demasiadas imágenes en un solo estudio (${imgs.length}). Guardá hasta 3 placas por estudio y cargá el resto como otro estudio.`);
+      o.imagenes = imgs.slice(); o.imagen = null;
+    },
+    row: (s) => `<div class="study">${imgsOf(s).length ? `<div class="thumbs-row">${imgsOf(s).map(src => `<img src="${src}" class="thumb" data-zoom>`).join('')}</div>` : ''}<div><b>${h(s.tipo === 'Otro' ? s.otroTipo || 'Otro' : s.tipo)}</b> · ${s.fecha ? fmtD(s.fecha, true) : '<span class="sd">s/d</span>'}
       <div class="sub">${s.resultado ? h(s.resultado) : '<span class="sd">sin resultado cargado</span>'}</div>${s.obs ? `<div class="sub">${h(s.obs)}</div>` : ''}</div></div>`,
     onRender: (c) => $$('[data-zoom]', c).forEach(img => img.onclick = (e) => { e.stopPropagation(); openModal('Imagen', `<img src="${img.src}" class="full-img">`, { wide: true }); })
   });

@@ -104,7 +104,7 @@ function linesHTML(lines) {
 }
 
 /* Imagen: reducir y convertir a dataURL */
-function fileToImage(file, max = 1600) {
+function fileToImage(file, max = 1600, q = 0.82) {
   return new Promise((res, rej) => {
     const fr = new FileReader();
     fr.onload = () => {
@@ -113,7 +113,7 @@ function fileToImage(file, max = 1600) {
         const sc = Math.min(1, max / Math.max(img.width, img.height));
         const c = document.createElement('canvas'); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        res(c.toDataURL('image/jpeg', 0.82));
+        res(c.toDataURL('image/jpeg', q));
       };
       img.onerror = () => rej(new Error('Imagen no válida'));
       img.src = fr.result;

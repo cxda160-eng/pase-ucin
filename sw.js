@@ -1,5 +1,5 @@
 /* Pase UCIN — service worker: guarda la app (no los datos clínicos) para usarla sin conexión */
-const VERSION = 'pase-ucin-v2.5.2';
+const VERSION = 'pase-ucin-v2.6.0';
 const APP = ['./', './index.html', './manifest.webmanifest', './css/styles.css',
   './js/db.js', './js/calc.js', './js/pase.js', './js/ui.js', './js/schemas.js', './js/labparse.js', './js/app.js', './js/sync.js', './js/cloud.js', './js/modules.js', './js/pwa.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];

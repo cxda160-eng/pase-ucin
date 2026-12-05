@@ -303,3 +303,10 @@ tr.sec-row th { background: var(--sky-l) !important; color: var(--navy) !importa
 .modal, .modal.wide { min-width: 0; max-width: 100vw; }
 .modal-body, .modal-body > *, .sec-body, .sec-body > * { min-width: 0; max-width: 100%; }
 .charts { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+
+.img-btns { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .4rem 0 .6rem; }
+.thumbs { display: flex; flex-wrap: wrap; gap: .5rem; } .thumb-wrap { position: relative; }
+.thumb-x { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 14px; cursor: pointer; }
+.thumbs-row { display: flex; gap: .3rem; flex-wrap: wrap; max-width: 220px; }
+.img-btns label.btn { display: inline-flex; flex-direction: row; align-items: center; color: inherit; font-size: .85rem; }
+.img-btns label.btn.primary { color: #fff; } .thumbs .thumb-lg { max-height: 180px; margin: 0; }
