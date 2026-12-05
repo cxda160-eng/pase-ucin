@@ -15,8 +15,14 @@ async function loadCtx(ref) {
   return ctx;
 }
 const SECTORS = ['UCIN', 'Intermedia', 'Prealta'];
-function sectorOf(p) { return (p && p.sector) || 'UCIN'; }
-function sectorRank(p) { const i = SECTORS.indexOf(sectorOf(p)); return i < 0 ? 99 : i; }
+function sectorOf(p) {
+  const t = String((p && p.sector) || '').trim().toLowerCase();
+  if (!t || /^(uci|ucin|terapia|uti|neo)/.test(t)) return 'UCIN';
+  if (/^int/.test(t)) return 'Intermedia';
+  if (/^(pre|pr[eé]?alta|rooming)/.test(t)) return 'Prealta';
+  return p.sector;
+}
+function sectorRank(p) { const i = SECTORS.indexOf(sectorOf(p)); return i < 0 ? 0 : i; }
 function bedSort(a, b) { return sectorRank(a) - sectorRank(b) || String(a.cama || '').localeCompare(String(b.cama || ''), 'es', { numeric: true }); }
 function list(ctx, store, pid) { return (ctx.by[store] && ctx.by[store][pid]) || []; }
 

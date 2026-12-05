@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.5.0</small>
+    <small class="ver">v2.5.1</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -762,8 +762,7 @@ function alertGroupsHTML(alerts) {
       if (m[k] && x) m[k].txt += ', ' + x[2]; else m[k] = Object.assign({}, a); });
     g.items = Object.values(m);
   });
-  const groups = Object.values(by).map(g => { g.items.sort((a, b) => R[a.nivel] - R[b.nivel]); g.top = g.items[0].nivel; return g; })
-    .sort((a, b) => R[a.top] - R[b.top] || String(a.cama).localeCompare(String(b.cama), 'es', { numeric: true }));
+  const groups = Object.values(by).map(g => { g.items.sort((a, b) => R[a.nivel] - R[b.nivel]); g.top = g.items[0].nivel; return g; });  // orden del censo: UCIN → Intermedia → Prealta, por cama
   return `<div class="al-groups">${groups.map(g => `<a class="al-group al-${g.top}" href="#/paciente/${g.pid}/resumen">
       <div class="al-head"><b>Cama ${h(g.cama)} · ${h(g.nombre)}</b><span class="count">${g.items.length}</span></div>
       <ul>${g.items.map(a => `<li class="al-${a.nivel}"><span class="al-tipo">${h(a.tipo)}</span> ${h(a.txt)}</li>`).join('')}</ul></a>`).join('')}</div>`;
