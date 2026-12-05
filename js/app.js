@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.3.3</small>
+    <small class="ver">v2.3.4</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -301,8 +301,9 @@ async function tabResumen(pt, T, ctx) {
   const row = buildPaseRow(ctx, pt);
   const al = computeAlerts(ctx, pt.id);
   T.innerHTML = `${al.length ? `<div class="card"><h3>Alertas</h3><ul class="alerts">${al.map(a => `<li class="al-${a.nivel}">${h(a.tipo)}: ${h(a.txt)}</li>`).join('')}</ul></div>` : ''}
-   <div class="summary-grid">${PASE_COLS.map((c, i) => `<section class="card sum"><h4>${i + 1}. ${h(c)}</h4>${linesHTML(row.cols[i]) || '<span class="sd">—</span>'}</section>`).join('')}</div>
+   <div class="summary-grid">${PASE_COLS.map((c, i) => `<section class="card sum"><div class="sum-head"><h4>${i + 1}. ${h(c)}</h4><button type="button" class="btn sm sum-edit edit-only" data-sec="${COL_TAB[i]}">✎ Editar</button></div>${linesHTML(row.cols[i]) || '<span class="sd">—</span>'}</section>`).join('')}</div>
    <p class="muted small">Pase de este paciente: <a href="#/pase" onclick="paseOpts.scope='paciente';paseOpts.value='${pt.id}'">abrir en Pase diario</a> para imprimir o exportar.</p>`;
+  $$('[data-sec]', T).forEach(b => b.onclick = () => openSection(pt.id, b.dataset.sec));
 }
 
 /* ---- Identificación ---- */
