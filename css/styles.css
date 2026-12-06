@@ -384,3 +384,5 @@ tr.sec-row.sec-intermedia th { border-left-color: #f6c400; } tr.sec-row.sec-prea
 .big-scroll { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y pinch-zoom; } .big-scroll img { width: 100%; display: block; margin: 0 auto; }
 
 td .img-btn { background: var(--navy) !important; color: #fff !important; border-color: var(--navy) !important; font-size: .85rem; padding: .35rem .75rem; margin: 0 0 .4rem; }
+
+.iv-cell { display: flex; flex-direction: column; gap: .3rem; } .iv-del { align-self: flex-start; border: 1px solid #e3a2a2; background: #fff5f5; color: #a61b1b; border-radius: 8px; padding: .35rem .7rem; font-size: .82rem; cursor: pointer; }

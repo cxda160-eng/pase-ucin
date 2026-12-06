@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.9.2</small>
+    <small class="ver">v2.9.3</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -951,19 +951,31 @@ function studyImgs(ctx, pid) {
 function openImgViewer(pt, ctx) {
   if (!pt) return;
   const all = studyImgs(ctx, pt.id), isRx = (x) => /radiog|rx/i.test(x.st.tipo || '') || /rx|radiog/i.test(x.st.otroTipo || '');
-  let only = all.some(isRx);
-  const m = openModal(`🩻 ${pt.cama}. ${ptName(pt)}`, '<div id="ivBody"></div>', { wide: true, cls: 'img-viewer', saveLabel: null });
+  let only = all.some(isRx), changed = false;
+  const m = openModal(`🩻 ${pt.cama}. ${ptName(pt)}`, '<div id="ivBody"></div>', { wide: true, cls: 'img-viewer', saveLabel: null, onClose: () => { if (changed) route(); } });
   const draw = () => {
     const list = only ? all.filter(isRx) : all;
     $('#ivBody', m).innerHTML = `<div class="iv-bar"><button type="button" class="chip ${only ? 'on' : ''}" data-f="rx">Solo Rx</button><button type="button" class="chip ${!only ? 'on' : ''}" data-f="all">Todas las imágenes (${all.reduce((a, x) => a + x.imgs.length, 0)})</button>
       ${Auth.can('edit') ? `<button type="button" class="btn sm" data-addimg>＋ Agregar / editar</button>` : ''}</div>
       ${list.length ? list.map(x => `<section class="iv-study"><h4>${h(x.st.tipo === 'Otro' ? x.st.otroTipo || 'Otro' : x.st.tipo)} · ${x.st.fecha ? fmtD(x.st.fecha, true) : 'sin fecha'}</h4>
         ${x.st.resultado ? `<p class="iv-txt">${h(x.st.resultado)}</p>` : ''}
-        <div class="iv-imgs">${x.imgs.map(src => `<img src="${src}" class="iv-img" data-big alt="">`).join('')}</div></section>`).join('')
+        <div class="iv-imgs">${x.imgs.map((src, k) => `<div class="iv-cell"><img src="${src}" class="iv-img" data-big alt="">${Auth.can('edit') ? `<button type="button" class="iv-del" data-del="${x.st.id}|${k}">🗑 Eliminar esta imagen</button>` : ''}</div>`).join('')}</div></section>`).join('')
       : '<p class="muted">No hay radiografías cargadas. Tocá "Todas las imágenes" o agregá una.</p>'}`;
     $$('[data-f]', m).forEach(b => b.onclick = () => { only = b.dataset.f === 'rx'; draw(); });
     const ad = $('[data-addimg]', m); if (ad) ad.onclick = () => { m._close && m._close(); openSection(pt.id, 'cult'); };
     $$('[data-big]', m).forEach(img => img.onclick = () => openBigImg(img.src));
+    $$('[data-del]', m).forEach(b => b.onclick = async () => {
+      const [sid, k] = b.dataset.del.split('|'); const st = await DB.get('studies', sid); if (!st) return;
+      const imgs = st.imagenes && st.imagenes.length ? st.imagenes.slice() : st.imagen ? [st.imagen] : [];
+      const last = imgs.length <= 1;
+      const msg = last ? `¿Eliminar esta imagen? Es la única de este estudio (${st.tipo} ${st.fecha ? fmtD(st.fecha) : ''}), así que también se borra el registro del estudio con su informe.` : '¿Eliminar esta imagen del estudio? Las demás imágenes se conservan.';
+      if (!await confirmBox(msg)) return;
+      if (last) { await DB.del('studies', sid); logAudit('studies', sid, 'eliminar estudio con imagen', [], pt.id); }
+      else { imgs.splice(+k, 1); st.imagenes = imgs; st.imagen = null; await DB.put('studies', st); logAudit('studies', sid, 'eliminar imagen', [], pt.id); }
+      toast('Imagen eliminada');
+      const i = all.findIndex(y => y.st.id === sid); if (i >= 0) { if (last) all.splice(i, 1); else all[i] = { st, imgs }; }
+      changed = true; draw();
+    });
   };
   draw();
 }
