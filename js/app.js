@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.9.3</small>
+    <small class="ver">v2.9.4</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -139,14 +139,14 @@ async function viewDashboard() {
   </div>
   <div class="cols2">
     <section class="card"><h3>Distribución por cama</h3>
-      ${pts.length ? `<div class="beds">${pts.map((p, i) => {
+      ${pts.length ? `${SECTORS.concat([...new Set(pts.map(sectorOf))].filter(x => !SECTORS.includes(x))).filter(sc => pts.some(p => sectorOf(p) === sc)).map(sc => `<div class="bed-sec ${secCls({ sector: sc })}"><h4>${h(sc)} <small>${pts.filter(p => sectorOf(p) === sc).length} pacientes</small></h4><div class="beds">${pts.map((p, i) => sectorOf(p) !== sc ? '' : (() => {
         const { d } = dailyFor(ctx, p.id, App.ref), eg = Calc.egCorr(p, App.ref), na = alerts.filter(a => a.pid === p.id).length;
-        return `<a class="bed ${p.complejidad === 'Crítico' ? 'crit' : ''}" href="#/paciente/${p.id}/resumen">
+        return `<a class="bed ${secCls(p)} ${p.complejidad === 'Crítico' ? 'crit' : ''}" href="#/paciente/${p.id}/resumen">
           <div class="bed-top"><b>${h(p.cama || '?')}</b>${na ? `<span class="badge amber" title="Alertas">⚑ ${na}</span>` : ''}</div>
           <div class="bed-name">${h(ptName(p))}</div>
           <div class="bed-meta">${eg ? 'EGc ' + h(eg.txt) : ''} ${d && has(d.peso) ? '· ' + d.peso + ' g' : ''}</div>
           <div>${supportBadge(sup[i])} ${p.complejidad ? complexBadge(p.complejidad) : ''}</div></a>`;
-      }).join('')}</div>` : `<p class="empty-msg">No hay pacientes internados. <a href="#/paciente/nuevo" class="edit-only">Cargar el primero</a> o cargar datos de demostración en <a href="#/config">Configuración</a>.</p>`}
+      })()).join('')}</div></div>`).join('')}` : `<p class="empty-msg">No hay pacientes internados. <a href="#/paciente/nuevo" class="edit-only">Cargar el primero</a> o cargar datos de demostración en <a href="#/config">Configuración</a>.</p>`}
     </section>
     <section class="card"><h3>Alertas informativas <span class="count">${new Set(alerts.map(a => a.pid)).size} pacientes · ${alerts.length}</span></h3>
       <p class="muted small">No modifican ni suspenden tratamientos. Umbrales configurables en Configuración.</p>

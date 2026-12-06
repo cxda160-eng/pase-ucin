@@ -386,3 +386,11 @@ tr.sec-row.sec-intermedia th { border-left-color: #f6c400; } tr.sec-row.sec-prea
 td .img-btn { background: var(--navy) !important; color: #fff !important; border-color: var(--navy) !important; font-size: .85rem; padding: .35rem .75rem; margin: 0 0 .4rem; }
 
 .iv-cell { display: flex; flex-direction: column; gap: .3rem; } .iv-del { align-self: flex-start; border: 1px solid #e3a2a2; background: #fff5f5; color: #a61b1b; border-radius: 8px; padding: .35rem .7rem; font-size: .82rem; cursor: pointer; }
+
+/* Panel: distribución por cama agrupada por sector (semáforo) */
+.bed-sec { margin: .4rem 0 1rem; } .bed-sec h4 { margin: 0 0 .5rem; padding: .4rem .7rem; border-radius: 8px; color: #fff; background: #c62828; font-size: .95rem; text-transform: uppercase; letter-spacing: .03em; }
+.bed-sec h4 small { font-weight: 600; text-transform: none; opacity: .85; margin-left: .3rem; }
+.bed-sec.sec-intermedia h4 { background: #f6c400; color: #2b2200; } .bed-sec.sec-prealta h4 { background: #2e7d32; } .bed-sec.sec-internación-conjunta h4 { background: #1e6fb8; }
+.bed { border-left: 6px solid #c62828; } .bed.sec-intermedia { border-left-color: #f6c400; } .bed.sec-prealta { border-left-color: #2e7d32; } .bed.sec-internación-conjunta { border-left-color: #1e6fb8; }
+.bed.sec-ucin .bed-top b { color: #c62828; } .bed.sec-intermedia .bed-top b { color: #8a6d00; } .bed.sec-prealta .bed-top b { color: #2e7d32; } .bed.sec-internación-conjunta .bed-top b { color: #1e6fb8; }
+.bed.crit { border-left-width: 6px; outline: 2px solid #111; }
