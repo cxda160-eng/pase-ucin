@@ -52,6 +52,22 @@ function shortVal(v) {
   return s.length > 300 ? s.slice(0, 300) + '…' : s;
 }
 
+/* ---- Privacidad: nombres guardados solo como iniciales ---- */
+const NAME_KEYS = { patients: ['apellido', 'nombre', 'madreNombre'], obstetric: ['nombre'], perinatal: ['nombre'] };
+function toInitials(v) {
+  if (v === null || v === undefined || v === '') return v;
+  const t = String(v).trim(); if (!t) return v;
+  const words = t.split(/[\s,]+/).filter(Boolean);
+  if (words.every(w => /^[A-Za-zÁÉÍÓÚÑÜáéíóúñü]\.$/.test(w))) return t;        // ya son iniciales
+  return words.filter(w => /[A-Za-zÁÉÍÓÚÑÜáéíóúñü]/.test(w)).map(w => w.match(/[A-Za-zÁÉÍÓÚÑÜáéíóúñü]/)[0].toUpperCase() + '.').join(' ');
+}
+function initialsOn() { try { return typeof Settings !== 'undefined' && !!Settings.get().iniciales; } catch (e) { return false; } }
+function applyInitials(s, obj) { (NAME_KEYS[s] || []).forEach(k => { if (obj && obj[k]) obj[k] = toInitials(obj[k]); }); return obj; }
+function scrubChanges(entity, changes) {
+  if (!initialsOn() || !NAME_KEYS[entity] || !Array.isArray(changes)) return changes;
+  return changes.map(c => NAME_KEYS[entity].includes(c.campo) ? Object.assign({}, c, { antes: toInitials(c.antes), despues: toInitials(c.despues) }) : c);
+}
+
 function diffObjects(prev, next) {
   const out = [];
   const keys = new Set([...Object.keys(prev || {}), ...Object.keys(next || {})]);
@@ -68,7 +84,7 @@ async function logAudit(entity, entityId, action, changes, patientId) {
     id: uid(), ts: new Date().toISOString(),
     user: Auth.user ? Auth.user.username : '(sistema)',
     userName: Auth.user ? Auth.user.name : '',
-    entity, entityId, action, patientId: patientId || null, changes
+    entity, entityId, action, patientId: patientId || null, changes: scrubChanges(entity, changes)
   };
   await p(store('audit', 'readwrite').put(rec));
   if (typeof Sync !== 'undefined' && Sync.active) Sync.push('audit', rec);
@@ -82,6 +98,7 @@ const DB = {
   async put(s, obj, opts = {}) {
     const prev = obj.id ? await DB.get(s, obj.id) : null;
     if (!obj.id) obj.id = uid();
+    if (initialsOn() && NAME_KEYS[s]) applyInitials(s, obj);
     const now = new Date().toISOString();
     const user = Auth.user ? Auth.user.username : '(sistema)';
     obj.updatedAt = now; obj.updatedBy = user;

@@ -162,6 +162,10 @@ async function viewConfig() {
       <p class="small">Último respaldo: <b>${S.lastBackup ? fmtStamp(S.lastBackup) : 'nunca'}</b></p>
       <div class="form-actions"><button class="btn primary" id="bExp">Descargar respaldo cifrado</button>${admin ? '<label class="btn">Restaurar respaldo<input type="file" id="bImp" accept=".pucin,.json" hidden></label>' : ''}</div>
     </div>
+    ${admin ? `<div class="card"><h3>Privacidad: nombres como iniciales</h3>
+      <p class="small">${Settings.get().iniciales ? '<b>✔ Activado.</b> Los nombres del bebé, de la madre y de las pacientes de obstetricia/perinatología se guardan solo como iniciales (ej.: <i>C. A.</i>). Lo nuevo que se cargue o importe se convierte automáticamente. DNI, HC, domicilio y teléfono se mantienen.' :
+        'Convierte los nombres y apellidos (bebé, madre, obstetricia y perinatología) a <b>iniciales</b> en todos los registros y en la auditoría, para todos los colegas. DNI, HC, domicilio y teléfono se mantienen. <b>No se puede deshacer</b>: antes se descarga un respaldo cifrado con los nombres completos, que queda solo en tu poder.'}</p>
+      ${Settings.get().iniciales ? '' : '<div class="form-actions"><button class="btn danger" id="bInit">Pasar todos los nombres a iniciales…</button></div>'}</div>` : ''}
     ${admin ? `<div class="card"><h3>Usuarios del pase ${users.some(u => u.role === 'pendiente') ? badge(users.filter(u => u.role === 'pendiente').length + ' pendiente(s)', 'amber') : ''}</h3>
       <p class="small">Cada colega crea su cuenta desde la pantalla de ingreso ("Crear cuenta nueva") y aparece acá como <b>pendiente</b>. Asignale un rol para darle acceso y pasale en persona la <b>clave de la unidad</b>.</p>
       <div class="table-wrap"><table class="tbl"><thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th></tr></thead><tbody>
@@ -172,7 +176,7 @@ async function viewConfig() {
       <div class="form-actions"><button class="btn" id="myPass">Cambiar mi contraseña</button></div></div>
     ${Auth.can('edit') ? `<div class="card"><h3>Importar pacientes</h3><p class="small">Agrega pacientes desde un archivo de importación (.json) sin borrar lo que ya está cargado. Si un paciente del archivo ya existe, se actualiza.</p>
       <div class="form-actions"><label class="btn primary">Elegir archivo de importación<input type="file" id="impFile" hidden></label></div></div>` : ''}
-    <div class="card"><h3>Acerca de</h3><p class="small"><b>Versión 2.9.4</b> · Pase UCIN — herramienta de organización y documentación. No toma decisiones clínicas, no completa datos faltantes y no interpreta resultados. Los valores calculados se identifican con <i class="fx">ƒ</i> y muestran su fórmula.</p></div>
+    <div class="card"><h3>Acerca de</h3><p class="small"><b>Versión 2.10.0</b> · Pase UCIN — herramienta de organización y documentación. No toma decisiones clínicas, no completa datos faltantes y no interpreta resultados. Los valores calculados se identifican con <i class="fx">ƒ</i> y muestran su fórmula.</p></div>
    </div></div>`;
 
   if (admin) $('#sSave').onclick = async () => {
@@ -189,6 +193,22 @@ async function viewConfig() {
       downloadText(`PaseUCIN_respaldo_${todayStr()}.pucin`, enc);
       const s = Settings.get(); s.lastBackup = new Date().toISOString(); await Settings.save(s, false);
       await logAudit('sistema', '-', 'respaldo descargado', [], null); toast('Respaldo descargado');
+    }
+  });
+  const bi = $('#bInit'); if (bi) bi.onclick = () => openModal('Pasar nombres a iniciales', `<p class="small">Primero se descarga un <b>respaldo cifrado</b> con los datos actuales (nombres completos incluidos). Elegí una contraseña para ese respaldo y guardala.</p>
+      <div class="grid"><div class="fld w3"><label>Contraseña del respaldo (mín. 8)</label><input type="password" id="ip1" autocomplete="new-password"></div><div class="fld w3"><label>Repetir</label><input type="password" id="ip2" autocomplete="new-password"></div></div>
+      <p class="small">Después se convierten a iniciales todos los nombres guardados en la nube. <b>No se puede deshacer.</b></p>`, {
+    saveLabel: 'Descargar respaldo y convertir', onSave: async (m) => {
+      const p1 = $('#ip1', m).value; if (p1.length < 8) throw new Error('Mínimo 8 caracteres'); if (p1 !== $('#ip2', m).value) throw new Error('Las contraseñas no coinciden');
+      const dump = await DB.dump(); downloadText(`PaseUCIN_respaldo_antes_de_iniciales_${todayStr()}.pucin`, await encryptJSON(dump, p1));
+      if (!await confirmBox('El respaldo se descargó. ¿Convertir ahora todos los nombres a iniciales? No se puede deshacer.')) return;
+      const st = Settings.get(); st.iniciales = true; await Settings.save(st);
+      let n = 0;
+      for (const store of Object.keys(NAME_KEYS)) for (const r of await DB.all(store)) { const before = JSON.stringify(NAME_KEYS[store].map(k => r[k])); applyInitials(store, r); if (JSON.stringify(NAME_KEYS[store].map(k => r[k])) !== before) { await DB.put(store, r, { audit: false }); n++; } }
+      let a = 0;
+      for (const r of await DB.all('audit')) { if (!NAME_KEYS[r.entity] || !Array.isArray(r.changes)) continue; const c2 = scrubChanges(r.entity, r.changes); if (JSON.stringify(c2) !== JSON.stringify(r.changes)) { r.changes = c2; await DB.put('audit', r, { audit: false }); a++; } }
+      await logAudit('sistema', '-', 'nombres convertidos a iniciales', [{ campo: 'registros', antes: '', despues: String(n) }], null);
+      toast(`Listo: ${n} registros y ${a} entradas de auditoría pasadas a iniciales`); route();
     }
   });
   const imp = $('#bImp'); if (imp) imp.onchange = async () => {

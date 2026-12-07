@@ -86,7 +86,7 @@ function computeAlerts(ctx, onlyPid) {
   return out;
 }
 
-function ptName(pt) { return [pt.apellido ? pt.apellido.toUpperCase() : '', pt.nombre || ''].filter(Boolean).join(', ') || '(sin nombre)'; }
+function ptName(pt) { const ini = /^([A-ZÁÉÍÓÚÑÜ]\.\s?)+$/; const a = pt.apellido ? pt.apellido.toUpperCase() : '', n = pt.nombre || ''; return [a, n].filter(Boolean).join(ini.test(a.trim()) && ini.test(n.trim()) ? ' ' : ', ') || '(sin nombre)'; }
 
 /* --------------------------- Armado del pase --------------------------- */
 // Cada línea: { t: texto, c: true si es calculado, f: fórmula, m: true si es "sin dato", s: fecha si es dato de otro día, b: negrita }
