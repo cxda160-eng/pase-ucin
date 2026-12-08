@@ -163,12 +163,17 @@ function buildPaseRow(ctx, pt) {
 
   /* 4. Vías */
   const acc = activeAccesses(ctx, pt.id);
-  if (!acc.length) push(3, L('Sin accesos/dispositivos activos cargados', { m: true }));
+  if (!acc.length) push(3, L('Sin accesos/dispositivos activos', { m: true }));
   acc.forEach(a => {
     const dn = Calc.dayN(a.fechaColocacion, ref);
     push(3, L(`${a.tipo}${a.ubicacion ? ' ' + a.ubicacion : ''}${a.estado && a.estado !== 'Funcionante' ? ' · ' + a.estado : ''}${dn ? ' D' + dn.v : ''}`, dn ? { c: true, f: dn.f } : {}));
     if (a.fechaRetiro) push(3, L(`  retiro previsto ${fmtD(a.fechaRetiro)}`));
   });
+  const ret = list(ctx, 'accesses', pt.id).filter(a => a.estado === 'Retirado' && (!a.fechaRetiroReal || a.fechaRetiroReal <= ref) && (!a.fechaColocacion || a.fechaColocacion <= ref))
+    .sort((x, y) => (y.fechaRetiroReal || y.fechaColocacion || '').localeCompare(x.fechaRetiroReal || x.fechaColocacion || ''));
+  if (ret.length) { push(3, L('Retirados', { b: true }));
+    ret.forEach(a => { const d = a.fechaColocacion && a.fechaRetiroReal ? Math.round((new Date(a.fechaRetiroReal) - new Date(a.fechaColocacion)) / 864e5) : null;
+      push(3, L(`${a.tipo}${a.ubicacion ? ' ' + a.ubicacion : ''} // ${a.fechaColocacion ? fmtD(a.fechaColocacion) : '?'} – ${a.fechaRetiroReal ? fmtD(a.fechaRetiroReal) : 'retiro s/fecha'}${d !== null ? ` (${d} d)` : ''}`, { m: true })); }); }
 
   /* 5. Aportes */
   const n = d && d.nut;

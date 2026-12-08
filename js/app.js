@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.10.2</small>
+    <small class="ver">v2.10.3</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -421,7 +421,7 @@ async function tabVias(pt, T) {
     store: 'accesses', pid: pt.id, defs: F_ACCESS, title: 'Vías, accesos y dispositivos',
     defaults: () => ({ estado: 'Funcionante', fechaColocacion: App.ref }),
     rows: (it) => it.filter(a => $('#showRet') && $('#showRet').checked ? true : a.estado !== 'Retirado').sort((a, b) => (a.categoria || '').localeCompare(b.categoria || '') || (b.fechaColocacion || '').localeCompare(a.fechaColocacion || '')),
-    beforeSave: (o) => { o.categoria = CAT.dispositivo.includes(o.tipo) ? 'Dispositivo' : 'Vascular'; if (o.fechaRetiroReal && o.estado !== 'Retirado') o.estado = o.estado; },
+    beforeSave: (o) => { o.categoria = CAT.dispositivo.includes(o.tipo) ? 'Dispositivo' : 'Vascular'; if (o.estado === 'Retirado' && !o.fechaRetiroReal) o.fechaRetiroReal = App.ref; if (o.fechaRetiroReal && o.fechaRetiroReal <= App.ref) o.estado = 'Retirado'; },
     cls: (a) => a.estado === 'Retirado' ? 'dim' : '',
     row: (a) => { const dn = Calc.dayN(a.fechaColocacion, App.ref); const um = num(Settings.get().alerts.cateter.umbrales[a.tipo]);
       return `<div><b>${h(a.tipo)}</b> ${badge(a.categoria, 'muted')} ${badge(a.estado, a.estado === 'Retirado' ? 'muted' : a.estado === 'Con dificultad' ? 'amber' : 'green')} ${a.ubicacion ? '· ' + h(a.ubicacion) : ''}
