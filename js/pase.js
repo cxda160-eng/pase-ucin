@@ -52,7 +52,7 @@ function computeAlerts(ctx, onlyPid) {
   const S = Settings.get().alerts, ref = ctx.ref, out = [];
   const pts = onlyPid ? ctx.patients.filter(x => x.id === onlyPid) : ctx.internados;
   pts.forEach(pt => {
-    const add = (nivel, tipo, txt) => out.push({ pid: pt.id, cama: pt.cama, nombre: ptName(pt), nivel, tipo, txt });
+    const add = (nivel, tipo, txt, pend) => out.push({ pid: pt.id, cama: pt.cama, nombre: ptName(pt), nivel, tipo, txt, pends: pend ? [{ id: pend.id, label: pend.descripcion }] : undefined });
     if (S.cateter.on) activeAccesses(ctx, pt.id).filter(a => a.categoria !== 'Dispositivo').forEach(a => {
       const dn = Calc.dayN(a.fechaColocacion, ref), um = num(S.cateter.umbrales[a.tipo]);
       if (dn && um && dn.v >= um) add('media', 'Catéter', `${a.tipo} ${dn.txt} (umbral configurado: ${um})`);
@@ -67,12 +67,12 @@ function computeAlerts(ctx, onlyPid) {
     const pend = list(ctx, 'pendings', pt.id).filter(x => x.estado === 'Pendiente');
     if (S.pendProx.on) pend.filter(x => x.tipo === 'proximo' && x.fecha).forEach(x => {
       const h = hoursUntil(x.fecha, ref);
-      if (h < 0) add('alta', 'Pendiente', `Vencido (${fmtD(x.fecha)}): ${x.descripcion}`);
-      else if (h <= num(S.pendProx.horas)) add('info', 'Pendiente', `${h === 0 ? 'Hoy' : fmtD(x.fecha)}: ${x.descripcion}`);
+      if (h < 0) add('alta', 'Pendiente', `Vencido (${fmtD(x.fecha)}): ${x.descripcion}`, x);
+      else if (h <= num(S.pendProx.horas)) add('info', 'Pendiente', `${h === 0 ? 'Hoy' : fmtD(x.fecha)}: ${x.descripcion}`, x);
     });
     { const today = list(ctx, 'dailies', pt.id).find(d => d.date === ref && has(d.peso));
       if (!today) { const last = prevWeighed(ctx, pt.id, ref); add('media', 'Peso', last ? `Peso del día sin actualizar (último: ${last.peso} g del ${fmtD(last.date)})` : 'Peso del día sin cargar'); } }
-    if (S.estudios.on) pend.filter(x => x.tipo === 'proximo' && !x.fecha).forEach(x => add('info', 'Pendiente', `Sin fecha asignada: ${x.descripcion}`));
+    if (S.estudios.on) pend.filter(x => x.tipo === 'proximo' && !x.fecha).forEach(x => add('info', 'Pendiente', `Sin fecha asignada: ${x.descripcion}`, x));
     if (S.screening.on) pend.filter(x => x.tipo === 'alejado' && /^Screening/.test(x.categoria || '')).forEach(x => add('info', 'Screening', `Screening neonatal pendiente${x.fecha ? ' (' + fmtD(x.fecha) + ')' : ''}`));
     if (S.alejados.on) pend.filter(x => x.tipo === 'alejado' && x.fecha && !/^Screening/.test(x.categoria || '')).forEach(x => {
       const d = diffDays(ref, x.fecha);

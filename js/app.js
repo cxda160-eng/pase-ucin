@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.10.3</small>
+    <small class="ver">v2.10.4</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -821,13 +821,31 @@ function alertGroupsHTML(alerts) {
   alerts.forEach(a => (by[a.pid] = by[a.pid] || { pid: a.pid, cama: a.cama, nombre: a.nombre, items: [] }).items.push(a));
   Object.values(by).forEach(g => { // une alertas del mismo tipo: "Sin fecha asignada: DNI, RCP"
     const m = {}; g.items.forEach(a => { const x = a.txt.match(/^([^:]{3,40}): (.+)$/); const k = x ? a.tipo + '|' + x[1] + '|' + a.nivel : a.tipo + '|' + a.txt + '|' + a.nivel;
-      if (m[k] && x) m[k].txt += ', ' + x[2]; else m[k] = Object.assign({}, a); });
+      if (m[k] && x) { m[k].txt += ', ' + x[2]; if (a.pends) m[k].pends = (m[k].pends || []).concat(a.pends); } else m[k] = Object.assign({}, a); });
     g.items = Object.values(m);
   });
   const groups = Object.values(by).map(g => { g.items.sort((a, b) => R[a.nivel] - R[b.nivel]); g.top = g.items[0].nivel; return g; });  // orden del censo: UCIN → Intermedia → Prealta, por cama
-  return `<div class="al-groups">${groups.map(g => `<a class="al-group al-${g.top}" href="#/paciente/${g.pid}/resumen">
+  const pendLi = (a) => { const x = a.txt.match(/^([^:]{3,40}): (.+)$/); const pre = x ? x[1] + ':' : '';
+    return `${h(pre)} ${a.pends.map(p => `<button type="button" class="pend-chip" data-pend="${h(p.id)}" title="Completar este pendiente">${h(p.label)} ›</button>`).join(' ')}`; };
+  return `<div class="al-groups">${groups.map(g => `<div class="al-group al-${g.top}" data-goto="#/paciente/${g.pid}/resumen">
       <div class="al-head"><b>Cama ${h(g.cama)} · ${h(g.nombre)}</b><span class="count">${g.items.length}</span></div>
-      <ul>${g.items.map(a => `<li class="al-${a.nivel}"><span class="al-tipo">${h(a.tipo)}</span> ${h(a.txt)}</li>`).join('')}</ul></a>`).join('')}</div>`;
+      <ul>${g.items.map(a => `<li class="al-${a.nivel}"><span class="al-tipo">${h(a.tipo)}</span> ${a.pends && Auth.can('edit') ? pendLi(a) : h(a.txt)}</li>`).join('')}</ul></div>`).join('')}</div>`;
+}
+/* clic en el grupo → ficha; clic en un pendiente → completar ese pendiente */
+document.addEventListener('click', (e) => {
+  const chip = e.target.closest('[data-pend]'); if (chip) { e.preventDefault(); e.stopPropagation(); openPendQuick(chip.dataset.pend); return; }
+  const g = e.target.closest('.al-group[data-goto]'); if (g && !e.target.closest('a,button')) location.hash = g.dataset.goto;
+});
+async function openPendQuick(id) {
+  const x = await DB.get('pendings', id); if (!x) return toast('Ese pendiente ya no existe', 'err');
+  const pt = await DB.get('patients', x.patientId), defs = fPend(x.tipo);
+  const m = openModal(`Pendiente · ${pt ? 'Cama ' + pt.cama + ' · ' + ptName(pt) : ''}`, `<p class="pend-q"><b>${h(x.descripcion)}</b>${x.fecha ? ' · ' + fmtD(x.fecha) : ' · sin fecha'}</p>
+      <div class="form-actions"><button type="button" class="btn primary" data-done>✔ Marcar como realizado</button><button type="button" class="btn" data-all>Ver todos sus pendientes</button></div>
+      <h4 class="sec">O editar (poner fecha, prioridad, observaciones…)</h4>${formHTML(defs, x)}`, {
+    onSave: async (mm) => { const v = readForm(mm, defs); Object.assign(x, v); if (x.estado === 'Realizado' && !x.fechaRealizado) x.fechaRealizado = App.ref; await DB.put('pendings', x); toast('Pendiente actualizado'); route(); }
+  });
+  $('[data-done]', m).onclick = async () => { x.estado = 'Realizado'; x.fechaRealizado = App.ref; await DB.put('pendings', x); toast(`✔ ${x.descripcion}: realizado`); m._close && m._close(); route(); };
+  $('[data-all]', m).onclick = () => { m._close && m._close(); openSection(x.patientId, 'pend'); };
 }
 
 

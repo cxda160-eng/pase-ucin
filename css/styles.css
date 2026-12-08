@@ -394,3 +394,8 @@ td .img-btn { background: var(--navy) !important; color: #fff !important; border
 .bed { border-left: 6px solid #c62828; } .bed.sec-intermedia { border-left-color: #f6c400; } .bed.sec-prealta { border-left-color: #2e7d32; } .bed.sec-internación-conjunta { border-left-color: #1e6fb8; }
 .bed.sec-ucin .bed-top b { color: #c62828; } .bed.sec-intermedia .bed-top b { color: #8a6d00; } .bed.sec-prealta .bed-top b { color: #2e7d32; } .bed.sec-internación-conjunta .bed-top b { color: #1e6fb8; }
 .bed.crit { border-left-width: 6px; outline: 2px solid #111; }
+
+.al-group[data-goto] { cursor: pointer; }
+.pend-chip { display: inline-block; margin: .1rem .15rem; border: 1px solid #9cb7d8; background: #fff; color: var(--navy); border-radius: 99px; padding: .2rem .6rem; font-size: .82rem; font-weight: 600; cursor: pointer; }
+.pend-chip:hover, .pend-chip:active { background: var(--navy); color: #fff; }
+.pend-q { font-size: 1.02rem; margin: 0 0 .6rem; }
