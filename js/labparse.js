@@ -11,9 +11,9 @@ const LabParse = (() => {
     [/^(hb|hgb|hemoglobina)$/i, 'hb'], [/^(hto|htc|hcto|hematocrito)$/i, 'hto'],
     [/^(gb|hmg|leucocitos|glob\.?\s*blancos)$/i, 'gb'], [/^(pla|plaq|plaquetas|plt|plq|pl)$/i, 'plaq'],
     [/^(ret|reti|retis|reis|retos|reticulocitos)$/i, 'ret'], [/^ferritina$/i, 'ferr'],
-    [/^(cai|ca\+\+|ca\s*i|ca\s*io?nico)$/i, 'cai'], [/^(ca|cat|ca\s*total|calcio)$/i, 'ca'],
+    [/^(cai|ca\+\+|ca\s*i|ca\s*io?nico|ca\s*i[oó]n)$/i, 'cai'], [/^(ca|cat|ca\s*total|calcio)$/i, 'ca'],
     [/^(p|fos|fosforo|fósforo|f)$/i, 'p'], [/^(mg|mgn|magnesio)$/i, 'mg'],
-    [/^(glu|gluc|gl|glucemia|glicemia|g)$/i, 'glu'], [/^(dx|dxt|hgt|dextro)$/i, 'dxt'],
+    [/^(glu|gluc|gl|glucemia|glicemia|g)$/i, 'glu'], [/^(dx|dxt|hgt|dextro|dext|dex)$/i, 'dxt'],
     [/^(u|ur|urea)$/i, 'urea'], [/^(cr|crea|cea|creat|creatinina)$/i, 'crea'],
     [/^(lac|lact|al|[aá]c\.?\s*l[aá]ct\.?|[aá]c\s*l[aá]ctico|ácido\s*láctico|lactato)$/i, 'lact'],
     [/^(btc)$/i, 'btc'], [/^(bt|bil\s*total)$/i, 'bt'], [/^(bd|bil\s*directa)$/i, 'bd'],
@@ -65,7 +65,7 @@ const LabParse = (() => {
     s = s.replace(/\bBT\s*([\d.,]+)\s*\/\s*([<\d.,]+)/gi, (all, a, b) => { take('bt', numOf(a)); take('bd', numOf(b)); used.push(all); return ' '; });
     // 4) Clave + valor
     s = s.replace(/\bU\s*(\d+(?:[.,]\d+)?)\s+C\s*(\d+(?:[.,]\d+)?)\b/g, (all, a, b) => { take('urea', numOf(a)); take('crea', numOf(b)); used.push(all); return ' '; });
-    s = s.replace(/(?:^|[\s·,;])((?:[aá]c\.?\s*l[aá]ct\.?|ca\+\+|ca\s*i|[a-záéíóú]{1,11}))\s*[:=]?\s*([<>]?\s*\d+(?:[.,]\d+)*)\s*%?(?=[\s·,;)]|$)/gi, (all, w, val) => {
+    s = s.replace(/(?:^|[\s·,;])((?:[aá]c\.?\s*l[aá]ct\.?|ca\+\+|ca\s*i[oó]n(?:ico)?|ca\s*i|[a-záéíóú]{1,11}))\s*[:=]?\s*([<>]?\s*\d+(?:[.,]\d+)*)\s*%?(?=[\s·,;)]|$)/gi, (all, w, val) => {
       let k = keyOf(w); if (!k) return all;
       let n = numOf(val.replace(/\s/g, ''));
       if (n === null) return all;
