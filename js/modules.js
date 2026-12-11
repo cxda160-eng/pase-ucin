@@ -176,7 +176,7 @@ async function viewConfig() {
       <div class="form-actions"><button class="btn" id="myPass">Cambiar mi contraseña</button></div></div>
     ${Auth.can('edit') ? `<div class="card"><h3>Importar pacientes</h3><p class="small">Agrega pacientes desde un archivo de importación (.json) sin borrar lo que ya está cargado. Si un paciente del archivo ya existe, se actualiza.</p>
       <div class="form-actions"><label class="btn primary">Elegir archivo de importación<input type="file" id="impFile" hidden></label></div></div>` : ''}
-    <div class="card"><h3>Acerca de</h3><p class="small"><b>Versión 2.10.4</b> · Pase UCIN — herramienta de organización y documentación. No toma decisiones clínicas, no completa datos faltantes y no interpreta resultados. Los valores calculados se identifican con <i class="fx">ƒ</i> y muestran su fórmula.</p></div>
+    <div class="card"><h3>Acerca de</h3><p class="small"><b>Versión 2.10.5</b> · Pase UCIN — herramienta de organización y documentación. No toma decisiones clínicas, no completa datos faltantes y no interpreta resultados. Los valores calculados se identifican con <i class="fx">ƒ</i> y muestran su fórmula.</p></div>
    </div></div>`;
 
   if (admin) $('#sSave').onclick = async () => {
@@ -232,7 +232,7 @@ async function viewConfig() {
       const existing = await DB.all('patients'), remap = {};
       for (const pt of (obj.data.patients || [])) { if (await DB.get('patients', pt.id)) continue; const same = pt.hc && existing.find(e => String(e.hc || '').replace(/\D/g, '') === String(pt.hc).replace(/\D/g, '') && e.estado !== 'Egresado'); if (same) remap[pt.id] = same.id; }
       if (Object.keys(remap).length) for (const s of stores) for (const r of (obj.data[s] || [])) { if (remap[r.id] && s === 'patients') r.id = remap[r.id]; if (remap[r.patientId]) { r.patientId = remap[r.patientId]; if (s === 'dailies') r.id = r.patientId + '_' + r.date; } }
-      for (const s of stores) for (const r0 of (obj.data[s] || [])) { const { _upd, ...r } = r0; const cur = await DB.get(s, r.id); if (!cur && _upd) continue; await DB.put(s, cur ? deep(cur, r) : r); }  // _upd: solo actualiza si el registro existe
+      for (const s of stores) for (const r0 of (obj.data[s] || [])) { const { _upd, _replace, ...r } = r0; const cur = await DB.get(s, r.id); if (!cur && _upd) continue; const m = cur ? deep(cur, r) : r; (_replace || []).forEach(k => { if (k in r) m[k] = r[k]; }); await DB.put(s, m); }  // _upd: solo actualiza si el registro existe · _replace: campos que se reemplazan enteros (p. ej. el respiratorio cuando cambió el soporte)
       if (obj.unitNote) await setUnitNote(obj.unitNote.date, obj.unitNote.texto);
       toast(`Importación completa: ${total} registros`); location.hash = '#/pase';
     } catch (err) { toast(err.message, 'err'); }
