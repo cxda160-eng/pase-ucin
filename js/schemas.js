@@ -81,8 +81,8 @@ const F_ACCESS = [
 const F_MED = [
   { k: 'categoria', l: 'Categoría', t: 'sel', o: CAT.catMed, req: true }, { k: 'nombre', l: 'Medicamento', req: true, w: 2 },
   { k: 'dosis', l: 'Dosis', ph: 'ej. 50' }, { k: 'unidad', l: 'Unidad', t: 'sel', o: CAT.unidadMed }, { k: 'unidadOtra', l: 'Unidad (si "Otra")' },
-  { k: 'via', l: 'Vía', t: 'sel', o: CAT.viaMed }, { k: 'intervalo', l: 'Intervalo', ph: 'ej. 12 h / continua' }, { k: 'estado', l: 'Estado', t: 'sel', o: CAT.estadoMed, req: true },
-  { k: 'inicio', l: 'Fecha de inicio', t: 'date' }, { k: 'duracion', l: 'Duración prevista', t: 'num', u: 'días' }, { k: 'fin', l: 'Fecha de finalización', t: 'date', help: 'Si se deja vacía y hay duración, se calcula' },
+  { k: 'via', l: 'Vía', t: 'sel', o: CAT.viaMed }, { k: 'intervalo', l: 'Intervalo', ph: 'ej. 12 h / continua' }, { k: 'esquema', l: 'Esquema', t: 'sel', o: ['Diario', 'Trisemanal (lunes, miércoles y viernes)'], help: 'Trisemanal: cuenta dosis (L-M-V), no días' }, { k: 'estado', l: 'Estado', t: 'sel', o: CAT.estadoMed, req: true },
+  { k: 'inicio', l: 'Fecha de inicio', t: 'date' }, { k: 'duracion', l: 'Duración prevista', t: 'num', u: 'días o dosis', help: 'En esquema trisemanal: número total de dosis (ej. 18)' }, { k: 'fin', l: 'Fecha de finalización', t: 'date', help: 'Si se deja vacía y hay duración, se calcula' },
   { k: 'fechaSuspension', l: 'Fecha de suspensión real', t: 'date' }, { k: 'obs', l: 'Observaciones', t: 'area', w: 2 }
 ];
 

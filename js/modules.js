@@ -139,7 +139,8 @@ async function viewConfig() {
     <div class="grid">
       <div class="fld w2"><label>Nombre de la unidad</label><input id="sUnit" value="${h(S.unitName)}" ${dis}></div>
       <div class="fld"><label>Bloqueo por inactividad <span class="unit">min</span></label><input id="sLock" inputmode="numeric" value="${h(S.autoLockMin)}" ${dis}></div>
-      <div class="fld w2"><label>Conteo de días (internación, tratamiento, catéter)</label><select id="sOne" ${dis}><option value="1" ${S.dayOneBased ? 'selected' : ''}>Día de inicio = día 1</option><option value="0" ${!S.dayOneBased ? 'selected' : ''}>Día de inicio = día 0</option></select></div>
+      <div class="fld w2"><label>Conteo de días (internación y tratamientos)</label><select id="sOne" ${dis}><option value="1" ${S.dayOneBased ? 'selected' : ''}>Día de inicio = día 1</option><option value="0" ${!S.dayOneBased ? 'selected' : ''}>Día de inicio = día 0</option></select></div>
+      <div class="fld w2"><label>Conteo de días de vías y dispositivos</label><select id="sOneDisp" ${dis}><option value="0" ${!S.dayOneBasedDisp ? 'selected' : ''}>Día de colocación = día 0 (D1 al día siguiente)</option><option value="1" ${S.dayOneBasedDisp ? 'selected' : ''}>Día de colocación = día 1</option></select></div>
       <div class="fld"><label>Cultivos en el pase <span class="unit">últimos días</span></label><input id="sCw" inputmode="numeric" value="${h(S.cultureWindowDays)}" ${dis}></div>
     </div>
     <h3>Alertas (informativas)</h3>
@@ -176,11 +177,11 @@ async function viewConfig() {
       <div class="form-actions"><button class="btn" id="myPass">Cambiar mi contraseña</button></div></div>
     ${Auth.can('edit') ? `<div class="card"><h3>Importar pacientes</h3><p class="small">Agrega pacientes desde un archivo de importación (.json) sin borrar lo que ya está cargado. Si un paciente del archivo ya existe, se actualiza.</p>
       <div class="form-actions"><label class="btn primary">Elegir archivo de importación<input type="file" id="impFile" hidden></label></div></div>` : ''}
-    <div class="card"><h3>Acerca de</h3><p class="small"><b>Versión 2.10.5</b> · Pase UCIN — herramienta de organización y documentación. No toma decisiones clínicas, no completa datos faltantes y no interpreta resultados. Los valores calculados se identifican con <i class="fx">ƒ</i> y muestran su fórmula.</p></div>
+    <div class="card"><h3>Acerca de</h3><p class="small"><b>Versión 2.10.6</b> · Pase UCIN — herramienta de organización y documentación. No toma decisiones clínicas, no completa datos faltantes y no interpreta resultados. Los valores calculados se identifican con <i class="fx">ƒ</i> y muestran su fórmula.</p></div>
    </div></div>`;
 
   if (admin) $('#sSave').onclick = async () => {
-    S.unitName = $('#sUnit').value.trim() || 'UCIN'; S.autoLockMin = num($('#sLock').value) || 15; S.dayOneBased = $('#sOne').value === '1'; S.cultureWindowDays = num($('#sCw').value) || 10;
+    S.unitName = $('#sUnit').value.trim() || 'UCIN'; S.autoLockMin = num($('#sLock').value) || 15; S.dayOneBased = $('#sOne').value === '1'; S.dayOneBasedDisp = $('#sOneDisp').value === '1'; S.cultureWindowDays = num($('#sCw').value) || 10;
     A.cateter.on = $('#aCat').checked; $$('[data-um]').forEach(i => A.cateter.umbrales[i.dataset.um] = num(i.value));
     A.medFin = { on: $('#aMed').checked, dias: num($('#aMedD').value) ?? 1 }; A.pendProx = { on: $('#aPend').checked, horas: num($('#aPendH').value) ?? 48 };
     A.estudios.on = $('#aEst').checked; A.screening.on = $('#aScr').checked; A.alejados = { on: $('#aLej').checked, dias: num($('#aLejD').value) ?? 7 }; A.cultivos.on = $('#aCul').checked;

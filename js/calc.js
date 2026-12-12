@@ -83,10 +83,10 @@ const RESP_PARAMS = {
 
 /* ------------------------------ Cálculos ------------------------------ */
 const Calc = {
-  dayN(start, ref) {
+  dayN(start, ref, oneOverride) {
     if (!start || !ref) return null;
     const d = diffDays(start, ref);
-    const one = Settings.get().dayOneBased;
+    const one = oneOverride === undefined ? Settings.get().dayOneBased : oneOverride;
     const v = one ? d + 1 : d;
     return { v, txt: `día ${v}`, f: `(${fmtD(ref, true)} − ${fmtD(start, true)}) = ${d} días${one ? ' + 1 (día de inicio = día 1)' : ' (día de inicio = día 0)'} → día ${v}` };
   },
@@ -209,10 +209,30 @@ const Calc = {
     const tot = s * 7 + dd + add, w = Math.floor(tot / 7), d = tot % 7;
     return { v: tot, txt: `${w}+${d} sem`, f: `EG ${s}+${dd} al ${fmtD(fechaRef, true)} + ${add} días = ${w}+${d} semanas` };
   },
+  // Dispositivos: por defecto el día de colocación es el día 0 (D1 al día siguiente), como en el pase de la unidad
+  devDay(start, ref) { return this.dayN(start, ref, !!Settings.get().dayOneBasedDisp); },
+  isTri(m) { return /trisemanal/i.test(m.esquema || ''); },
+  // Esquema trisemanal (lunes, miércoles y viernes): cuenta dosis aplicadas, no días
+  triDose(m, ref) {
+    if (!this.isTri(m) || !m.inicio || !ref) return null;
+    const isDay = (s) => { const [y, mo, d] = dateParts(s); return [1, 3, 5].includes(new Date(Date.UTC(y, mo - 1, d)).getUTCDay()); };
+    let n = 0; const tot = diffDays(m.inicio, ref);
+    for (let i = 0; i <= tot; i++) if (isDay(addDays(m.inicio, i))) n++;
+    const hoy = isDay(ref); let next = addDays(ref, 1); while (!isDay(next)) next = addDays(next, 1);
+    const dn = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+    const wd = (s) => { const [y, mo, d] = dateParts(s); return dn[new Date(Date.UTC(y, mo - 1, d)).getUTCDay()]; };
+    return { v: n, hoy, next, txt: `dosis ${n}`, nextTxt: `${wd(next)} ${fmtD(next)}`,
+      f: `esquema trisemanal (lunes, miércoles y viernes): dosis aplicadas desde ${fmtD(m.inicio, true)} hasta ${fmtD(ref, true)} inclusive = ${n}${hoy ? ' (hoy corresponde dosis)' : ''}` };
+  },
   medFin(m) {
     if (m.fin) return { v: m.fin, txt: fmtD(m.fin), f: 'fecha de finalización cargada', loaded: true };
     const dur = num(m.duracion);
     if (!m.inicio || !dur) return null;
+    if (this.isTri(m)) {
+      const isDay = (s) => { const [y, mo, d] = dateParts(s); return [1, 3, 5].includes(new Date(Date.UTC(y, mo - 1, d)).getUTCDay()); };
+      let n = 0, d = m.inicio, guard = 0; while (guard++ < 400) { if (isDay(d) && ++n === dur) break; d = addDays(d, 1); }
+      return { v: d, txt: fmtD(d), f: `inicio ${fmtD(m.inicio, true)} · esquema lunes, miércoles y viernes · ${dur} dosis → última dosis ${fmtD(d, true)}` };
+    }
     const one = Settings.get().dayOneBased;
     const fin = addDays(m.inicio, one ? dur - 1 : dur);
     return { v: fin, txt: fmtD(fin), f: `inicio ${fmtD(m.inicio, true)} + duración ${dur} días → último día ${fmtD(fin, true)}${one ? ' (día de inicio = día 1)' : ''}` };

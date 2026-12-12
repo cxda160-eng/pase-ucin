@@ -27,7 +27,7 @@ function startApp() {
     <a href="#/comparar" data-nav="comparar">⇄ Comparar fechas</a>
     <a href="#/auditoria" data-nav="auditoria">⌚ Auditoría</a>
     <a href="#/config" data-nav="config">⚙ Configuración</a>
-    <small class="ver">v2.10.5</small>
+    <small class="ver">v2.10.6</small>
     <hr class="side-logout"><a href="#" class="side-logout" id="logout2">⎋ Salir (${h(Auth.user.name)})</a>
   </nav>
   <main id="view"></main>`;
@@ -423,7 +423,7 @@ async function tabVias(pt, T) {
     rows: (it) => it.filter(a => $('#showRet') && $('#showRet').checked ? true : a.estado !== 'Retirado').sort((a, b) => (a.categoria || '').localeCompare(b.categoria || '') || (b.fechaColocacion || '').localeCompare(a.fechaColocacion || '')),
     beforeSave: (o) => { o.categoria = CAT.dispositivo.includes(o.tipo) ? 'Dispositivo' : 'Vascular'; if (o.estado === 'Retirado' && !o.fechaRetiroReal) o.fechaRetiroReal = App.ref; if (o.fechaRetiroReal && o.fechaRetiroReal <= App.ref) o.estado = 'Retirado'; },
     cls: (a) => a.estado === 'Retirado' ? 'dim' : '',
-    row: (a) => { const dn = Calc.dayN(a.fechaColocacion, App.ref); const um = num(Settings.get().alerts.cateter.umbrales[a.tipo]);
+    row: (a) => { const dn = Calc.devDay(a.fechaColocacion, App.ref); const um = num(Settings.get().alerts.cateter.umbrales[a.tipo]);
       return `<div><b>${h(a.tipo)}</b> ${badge(a.categoria, 'muted')} ${badge(a.estado, a.estado === 'Retirado' ? 'muted' : a.estado === 'Con dificultad' ? 'amber' : 'green')} ${a.ubicacion ? '· ' + h(a.ubicacion) : ''}
         <div class="sub">Colocación ${a.fechaColocacion ? fmtD(a.fechaColocacion, true) : '<span class="sd">s/d</span>'} ${dn && a.estado !== 'Retirado' ? `· <span class="calcv" title="${h(dn.f)}">${dn.txt} ƒ</span>${um && dn.v >= um ? ' ' + badge('≥ umbral ' + um, 'amber') : ''}` : ''}
         ${a.fechaRetiro ? '· retiro previsto ' + fmtD(a.fechaRetiro, true) : ''} ${a.fechaRetiroReal ? '· retirado ' + fmtD(a.fechaRetiroReal, true) : ''}</div>${a.obs ? `<div class="sub">${h(a.obs)}</div>` : ''}</div>`; }
@@ -563,11 +563,11 @@ async function tabTto(pt, T) {
     rows: (it) => it.filter(m => $('#showInact') && $('#showInact').checked ? true : m.estado === 'Activo').sort((a, b) => CAT.catMed.indexOf(a.categoria) - CAT.catMed.indexOf(b.categoria) || (a.nombre || '').localeCompare(b.nombre || '')),
     cls: (m) => m.estado !== 'Activo' ? 'dim' : '',
     row: (m) => {
-      const dn = Calc.dayN(m.inicio, App.ref), fin = Calc.medFin(m), dur = num(m.duracion);
+      const dn = Calc.dayN(m.inicio, App.ref), fin = Calc.medFin(m), dur = num(m.duracion), tri = Calc.triDose(m, App.ref);
       const left = fin ? diffDays(App.ref, fin.v) : null;
       const al = m.estado === 'Activo' && left !== null ? (left < 0 ? badge('fin superado: verificar', 'red') : left <= num(Settings.get().alerts.medFin.dias) ? badge(left === 0 ? 'finaliza hoy' : 'finaliza ' + fmtD(fin.v), 'amber') : '') : '';
       return `<div><span class="badge muted">${h(m.categoria)}</span> <b>${h(m.nombre)}</b> ${h(m.dosis || '')} ${h(m.unidad === 'Otra' ? m.unidadOtra || '' : m.unidad || '')} ${m.intervalo ? 'c/' + h(m.intervalo) : ''} ${h(m.via || '')} ${badge(m.estado, m.estado === 'Activo' ? 'green' : 'muted')} ${al}
-        <div class="sub">Inicio ${m.inicio ? fmtD(m.inicio, true) : '<span class="sd">s/d</span>'} ${dn && m.estado === 'Activo' ? `· <span class="calcv" title="${h(dn.f)}">${dn.txt}${dur ? '/' + dur : ''} ƒ</span>` : ''}
+        <div class="sub">Inicio ${m.inicio ? fmtD(m.inicio, true) : '<span class="sd">s/d</span>'} ${tri && m.estado === 'Activo' ? `· L-M-V <span class="calcv" title="${h(tri.f)}">${tri.txt}${dur ? '/' + dur : ''} ƒ</span> · ${tri.hoy ? '<b>hoy corresponde</b>' : 'próx. ' + tri.nextTxt}` : dn && m.estado === 'Activo' ? `· <span class="calcv" title="${h(dn.f)}">${dn.txt}${dur ? '/' + dur : ''} ƒ</span>` : ''}
         ${fin ? `· fin <span class="${fin.loaded ? '' : 'calcv'}" title="${h(fin.f)}">${fmtD(fin.v, true)}${fin.loaded ? '' : ' ƒ'}</span>` : ''} ${m.fechaSuspension ? '· suspendido ' + fmtD(m.fechaSuspension, true) : ''}</div>${m.obs ? `<div class="sub">${h(m.obs)}</div>` : ''}</div>`;
     },
     beforeSave: (o) => { if (o.estado !== 'Activo' && !o.fechaSuspension && !o.fin) o.fechaSuspension = App.ref; }

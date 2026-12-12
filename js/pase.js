@@ -54,7 +54,7 @@ function computeAlerts(ctx, onlyPid) {
   pts.forEach(pt => {
     const add = (nivel, tipo, txt, pend) => out.push({ pid: pt.id, cama: pt.cama, nombre: ptName(pt), nivel, tipo, txt, pends: pend ? [{ id: pend.id, label: pend.descripcion }] : undefined });
     if (S.cateter.on) activeAccesses(ctx, pt.id).filter(a => a.categoria !== 'Dispositivo').forEach(a => {
-      const dn = Calc.dayN(a.fechaColocacion, ref), um = num(S.cateter.umbrales[a.tipo]);
+      const dn = Calc.devDay(a.fechaColocacion, ref), um = num(S.cateter.umbrales[a.tipo]);
       if (dn && um && dn.v >= um) add('media', 'Catéter', `${a.tipo} ${dn.txt} (umbral configurado: ${um})`);
       if (a.fechaRetiro && a.fechaRetiro <= ref) add('media', 'Catéter', `${a.tipo}: fecha prevista de retiro ${fmtD(a.fechaRetiro)} alcanzada`);
     });
@@ -165,7 +165,7 @@ function buildPaseRow(ctx, pt) {
   const acc = activeAccesses(ctx, pt.id);
   if (!acc.length) push(3, L('Sin accesos/dispositivos activos', { m: true }));
   acc.forEach(a => {
-    const dn = Calc.dayN(a.fechaColocacion, ref);
+    const dn = Calc.devDay(a.fechaColocacion, ref);
     push(3, L(`${a.tipo}${a.ubicacion ? ' ' + a.ubicacion : ''}${a.estado && a.estado !== 'Funcionante' ? ' · ' + a.estado : ''}${dn ? ' D' + dn.v : ''}`, dn ? { c: true, f: dn.f } : {}));
     if (a.fechaRetiro) push(3, L(`  retiro previsto ${fmtD(a.fechaRetiro)}`));
   });
@@ -211,7 +211,9 @@ function buildPaseRow(ctx, pt) {
   meds.forEach(m => {
     const dn = Calc.dayN(m.inicio, ref), fin = Calc.medFin(m), dur = num(m.duracion);
     const base = `${m.nombre} ${has(m.dosis) ? '(' + m.dosis + ')' : ''} ${m.intervalo ? 'c/' + m.intervalo : ''} ${m.via && m.via !== 'EV' ? m.via : ''}`.replace(/\s+/g, ' ').trim();
-    push(6, L(base + (dn ? ` D${dn.v}${dur ? '/' + dur : ''}` : ''), dn ? { c: true, f: dn.f + (fin && !fin.loaded ? ' | ' + fin.f : '') + (m.unidad ? ` | unidad: ${m.unidad === 'Otra' ? m.unidadOtra || '' : m.unidad}` : '') } : {}));
+    const tri = Calc.triDose(m, ref);
+    if (tri) push(6, L(`${base} L-M-V · dosis ${tri.v}${dur ? '/' + dur : ''} · ${tri.hoy ? 'hoy corresponde' : 'próx. ' + tri.nextTxt}`, { c: true, f: tri.f + (fin && !fin.loaded ? ' | ' + fin.f : '') }));
+    else push(6, L(base + (dn ? ` D${dn.v}${dur ? '/' + dur : ''}` : ''), dn ? { c: true, f: dn.f + (fin && !fin.loaded ? ' | ' + fin.f : '') + (m.unidad ? ` | unidad: ${m.unidad === 'Otra' ? m.unidadOtra || '' : m.unidad}` : '') } : {}));
     if (m.obs) push(6, L('  ' + m.obs));
   });
   list(ctx, 'meds', pt.id).filter(m => m.categoria === 'Transfusiones / hemoderivados' && m.estado !== 'Activo').sort((a, b) => (b.fechaSuspension || '').localeCompare(a.fechaSuspension || ''))
